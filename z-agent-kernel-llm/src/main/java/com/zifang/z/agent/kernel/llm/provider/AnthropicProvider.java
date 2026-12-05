@@ -2,6 +2,8 @@ package com.zifang.z.agent.kernel.llm.provider;
 
 import com.zifang.util.json.JsonCursor;
 import com.zifang.util.json.JsonUtil;
+import com.zifang.util.http.sse.SseEvent;
+import com.zifang.util.http.sse.SseParser;
 import com.zifang.z.agent.kernel.llm.ChatCompletionsRequest;
 import com.zifang.z.agent.kernel.llm.ChatCompletionsResponse;
 import com.zifang.z.agent.kernel.llm.LlmProvider;
@@ -118,28 +120,20 @@ public class AnthropicProvider implements LlmProvider {
                             return;
                         }
                         java.io.BufferedReader br = new java.io.BufferedReader(rb.charStream());
+                        // SSE 切帧交给 z-util 的 SseParser：原手写实现要求 "data: "（带空格），
+                        // `data:{...}` 整帧被丢；event: 也必须带空格。SseParser 按规范处理。
+                        // ⚠ 刻意不在 EOF 调 finish()：保持原实现「流尾残帧丢弃」的口径。
+                        SseParser sse = new SseParser();
                         String line;
-                        String event = null;
-                        StringBuilder dataBuf = new StringBuilder();
                         while ((line = br.readLine()) != null) {
-                            if (line.isEmpty()) {
-                                if (event != null && dataBuf.length() > 0) {
-                                    try {
-                                        ChatCompletionsResponse chunk = parseAnthropicEvent(event, dataBuf.toString());
-                                        if (chunk != null) onChunk.accept(chunk);
-                                    } catch (Throwable t) {
-                                        onError.accept(new LlmException(name(), "parseEvent", t));
-                                    }
+                            for (SseEvent sseEvent : sse.feed(line + "\n")) {
+                                try {
+                                    ChatCompletionsResponse chunk =
+                                            parseAnthropicEvent(sseEvent.event().trim(), sseEvent.data());
+                                    if (chunk != null) onChunk.accept(chunk);
+                                } catch (Throwable t) {
+                                    onError.accept(new LlmException(name(), "parseEvent", t));
                                 }
-                                event = null;
-                                dataBuf = new StringBuilder();
-                                continue;
-                            }
-                            if (line.startsWith("event: ")) {
-                                event = line.substring(7).trim();
-                            } else if (line.startsWith("data: ")) {
-                                if (dataBuf.length() > 0) dataBuf.append("\n");
-                                dataBuf.append(line.substring(6));
                             }
                         }
                     } catch (Exception e) {

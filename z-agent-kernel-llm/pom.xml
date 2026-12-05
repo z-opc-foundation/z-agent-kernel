@@ -76,5 +76,10 @@
             <groupId>io.github.yuku123</groupId>
             <artifactId>z-util-parser-json</artifactId>
         </dependency>
+        <!-- z-util-http-core：SSE 解析（SseParser） -->
+        <dependency>
+            <groupId>io.github.yuku123</groupId>
+            <artifactId>z-util-http-core</artifactId>
+        </dependency>
     </dependencies>
 </project>
