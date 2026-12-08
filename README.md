@@ -19,10 +19,10 @@ provider、stdio MCP 传输）一次性收口，上层只声明自己用到的�
 |------|-----|
 | **仓库** | `z-agent-kernel`（`packaging=pom` 聚合根 + 26 个 `jar` 子模块） |
 | **Maven 坐标** | `io.github.yuku123:z-agent-kernel:${revision}` |
-| **当前版本** | `0.2.4`（根 POM `<revision>`，CI-friendly + flatten-maven-plugin 1.7.3，`flattenMode=oss`） |
+| **当前版本** | `0.2.5`（根 POM `<revision>`，CI-friendly + flatten-maven-plugin 1.7.3，`flattenMode=oss`） |
 | **父项目** | `io.github.yuku123:z-boot-parent:1.2.6`（`<relativePath/>` 留空，parent 在 repo1 不在磁盘；2026-10-30 Java17/SB3 火车，实测 200） |
 | **父链下发** | `z-boot-parent:1.2.6` 的自身 parent 是 `z-boot:1.0.19`；**1.2.0 已不再 import `z-boot-fleet` / `z-boot-dependencies`**（那两个仓已退役），版本表直接由 parent 自身属性下发：`<z-agent-kernel.version>=0.2.1`、`<java.version>=17`、`<maven.compiler.source/target>=17`、`<spring-boot.version>=3.3.13`、`<jackson.version>=2.18.6`、`<okhttp.version>=4.12.0` |
-| **Maven Central** | **`0.2.3` 已发布**：2026-10-20 逐个实测 26 个坐标（聚合根 + 25 模块）的 `maven-metadata.xml`，**每一个**都列出 `0.1.0` / `0.1.1` / `0.2.1` / `0.2.2` / `0.2.3`；**`0.2.0` 从未发布**（全坐标实测 404）。**`0.2.4` 为本地领先版（新增 `asr` 坐标，共 27 个），尚未发布** |
+| **Maven Central** | **`0.2.3` 已发布**：2026-10-20 逐个实测 26 个坐标（聚合根 + 25 模块）的 `maven-metadata.xml`，**每一个**都列出 `0.1.0` / `0.1.1` / `0.2.1` / `0.2.2` / `0.2.3`；**`0.2.0` 从未发布**（全坐标实测 404）。**`0.2.5` 为本地领先版（新增 `asr` 坐标，共 27 个），尚未发布** |
 | **默认端口** | 无（库仓，不启动进程） |
 | **运行口径** | Java 17（`java.version=17`、`maven.compiler.source/target=17` 由父链下发）· Spring Boot **未使用**（`org.springframework` 命中 **0 个文件**） |
 | **最近更新** | 2026-10-23（补齐语音链路契约：新增 `asr` 模块、`Realtime` 加 `endTurn()`/`partial`/`audioFormat`、`Tts` 加 `synthesizeStream`/`openStream`、`types` 加 `AudioFormat`） |
@@ -104,8 +104,8 @@ z-agent-kernel/
 └── z-agent-kernel-app/        # LlmAgent（implements Agent，0.2.3 新增）+ package-info
 ```
 
-规模实测：main `115` 个 `.java`（= 26 `package-info` + 30 `interface` + 57 `class` + 2 `enum`）共
-**9058** 行；test 侧 **2026-10-23 快照**：`20` 个 `.java` 共 **4497** 行（不含本仓 README 自守卫）。**没有任何模块设 `maven.deploy.skip`**（实测 grep 0 命中），
+规模实测：main `117` 个 `.java`（= 26 `package-info` + 30 `interface` + 59 `class` + 2 `enum`）共
+**9642** 行；test 侧 **2026-10-23 快照**：`20` 个 `.java` 共 **4497** 行（不含本仓 README 自守卫）。**没有任何模块设 `maven.deploy.skip`**（实测 grep 0 命中），
 所以 27 个坐标全部可发布 —— 这点与 z-ctc 的"演示应用永不上传"模型不同。
 
 ### 运行时契约：代码真正支持的 vs 只写了接口的
@@ -140,8 +140,8 @@ MemoryStore|SessionStore|McpClient|CredentialStore|Skill|Tool` 的类分布为
    `PermissionCheck.PermissionDeniedException`、`MiddlewareChain.MiddlewareAbortedException`、
    `InterruptFlag.AgentInterruptedException`）。
    （`app` 已不再是空壳：0.2.3 起有 `LlmAgent` 实现 `Agent`。）
-2. **173 支 `@Test` 只落在 12 个模块**：`llm` 52 / `tool` 28 / `agent` 19 / `tts` 18 / `app` 15 /
-   `asr` 12 / `mcp` 9 / `types` 8 / `skill` 4 / `realtime` 4 / `credential` 2 / `state` 2；其余 **14 个模块零测试**（`classifier` / `console` / `embedding` / `event` /
+2. **185 支 `@Test` 只落在 12 个模块**：`llm` 52 / `tool` 28 / `agent` 19 / `tts` 18 / `app` 15 /
+   `asr` 12 / `mcp` 21 / `types` 8 / `skill` 4 / `realtime` 4 / `credential` 2 / `state` 2；其余 **14 个模块零测试**（`classifier` / `console` / `embedding` / `event` /
    `exception` / `formatter` / `memory` / `message` / `middleware` / `permission` / `pipeline` /
    `rag` / `tui` / `workspace`）—— `llm` 那 52 支测的是**协议层与组合层**（故障切换 / 零模型规则应答），
    7 个 provider 实现本身仍一支没测。
@@ -191,7 +191,7 @@ MemoryStore|SessionStore|McpClient|CredentialStore|Skill|Tool` 的类分布为
 
 ```bash
 mvn clean install -DskipTests   # 全 reactor：聚合根 + 26 模块
-mvn test                        # 173 支测试（复算口径排除本仓 README 自守卫），纯 JVM
+mvn test                        # 185 支测试（复算口径排除本仓 README 自守卫），纯 JVM
 ```
 
 解析顺序要求能拿到 `io.github.yuku123:z-boot-parent:1.2.6`（实测 repo1 200）。模块 POM 的
@@ -262,13 +262,14 @@ LlmProvider provider = new OpenAIProvider(apiKeyFromStore, apiBase);  // key 只
 ## 🧪 测试
 
 ```bash
-mvn -o test                     # 173 支（复算口径排除本仓 README 自守卫）；JDK 8 编译产物，不起端口
+mvn -o test                     # 185 支（复算口径排除本仓 README 自守卫）；JDK 8 编译产物，不起端口
 ```
 
-- 分布（复算口径排除本仓 README 自守卫 `ReadmeClaimsTest.java`）：`llm` 52 / `tool` 28 / `agent` 19 / `tts` 18 / `app` 15 / `asr` 12 / `mcp` 9 / `types` 8 / `skill` 4 / `realtime` 4 / `credential` 2 / `state` 2，合计 173 支。
+- 分布（复算口径排除本仓 README 自守卫 `ReadmeClaimsTest.java`）：`llm` 52 / `tool` 28 / `agent` 19 / `tts` 18 / `app` 15 / `asr` 12 / `mcp` 21 / `types` 8 / `skill` 4 / `realtime` 4 / `credential` 2 / `state` 2，合计 185 支。
 - **唯一碰操作系统的是 `mcp` 模块那 9 支**（`StdioMcpTransportTest` 3 支 + `StdioMcpTransportTimeoutTest` 6 支）：
   它们拿 `/bin/cat` 当"回声 MCP server"起子进程（`new StdioMcpTransport(Arrays.asList("/bin/cat"))`）。
   ⇒ 这 9 支在无 POSIX shell 的环境下会红，不是网络红；`llm` 的 7 个 provider 完全不进测试，因此本仓测试**不会发出任何外网请求**。
+  另有 HTTP 传输的 12 支（`HttpMcpTransportTest` 8 支 + `HttpMcpClientTest` 4 支）只绑本机回环端口、不起子进程，合计 `mcp` 21 支。
 - **14** 个模块零测试（含 `pipeline` / `rag` / `permission` / `embedding` 等纯接口模块，接口无逻辑可测）；完整名单见上方「哪些"面"是有名字没东西的」第 2 条。
 
 ---
@@ -297,8 +298,8 @@ mvn -P central deploy           # source jar + javadoc jar + gpg 签名 + centra
   主线程用 `BlockingQueue.poll(剩余时间)` 真等（`:96` / `:125`），server 不回话时 30s 超时抛
   `TimeoutException`（`:127`），不再卡死；该模块也补了 `StdioMcpTransportTimeoutTest`（6 支）覆盖这条。
 - 同文件 `:66` 的 `initialize` 握手把 `clientInfo.version` 写死 `"0.2.0"`，而本仓 `<revision>` 已是
-  `0.2.4`（Central 上已发布的最新仍是 `0.2.3`）。复算：`grep -n 'clientInfo' .../StdioMcpTransport.java`
-- 上述 `clientInfo` 那条不被该模块 9 支测试覆盖。
+  `0.2.5`（Central 上已发布的最新仍是 `0.2.3`；HTTP 侧 `HttpMcpTransport` 的握手同样写死 `"0.2.0"`）。复算：`grep -n 'clientInfo' .../StdioMcpTransport.java`
+- 上述 `clientInfo` 那条不被该模块 21 支测试覆盖。
 - 根 POM `<description>` 的"1:1 对齐 agentScope"没有任何机器检查，别当验收结论。
 - **语音三契约（`asr` / `realtime` / `tts`）在本仓仍只有契约没有实现**：0.2.4 之前它们是零测试、零消费者的死面，现在契约补齐并有 34 支契约测试（`asr` 12 / `tts` 18 / `realtime` 4），但**仓内仍无实现方** —— 唯一实现是仓外的 `z-voice-demo`。
   ⇒ 下游要接语音，仍需自己实现这三个契约，或直接依赖 demo。

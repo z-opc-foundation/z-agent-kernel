@@ -19,13 +19,16 @@ public interface McpClient {
 
     /**
      * 跟 server 建连(可能耗时, 用于 lazy 初始化).
+     *
+     * <p>0.2.5 起补 throws：本 SPI 此前零实现零调用方，stdio 实现方在子进程/传输失败时
+     * 需要把受检异常交回调用方，与 {@link McpTransport} 的方法签名同口径。
      */
-    void connect();
+    void connect() throws Exception;
 
     /**
      * 列 server 注册的工具(JSON Schema 形式).
      */
-    List<McpTool> listTools();
+    List<McpTool> listTools() throws Exception;
 
     /**
      * 调一个工具.
@@ -34,7 +37,7 @@ public interface McpClient {
      * @param arguments 工具入参(JSON)
      * @return 工具执行结果(文本或结构化)
      */
-    McpResult call(String toolName, Map<String, Object> arguments);
+    McpResult call(String toolName, Map<String, Object> arguments) throws Exception;
 
     /**
      * 断连.

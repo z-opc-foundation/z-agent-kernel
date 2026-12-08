@@ -16,7 +16,7 @@
     <packaging>jar</packaging>
 
     <name>z-agent-kernel :: mcp</name>
-    <description>interface McpClient (0 实现, 实现方 z-mcp) / spi</description>
+    <description>McpClient/McpTransport SPI + stdio/HTTP(Streamable) 传输实现 / spi</description>
 
     <url>https://github.com/z-opc-foundation/z-agent-kernel</url>
     <licenses>
@@ -46,5 +46,13 @@
         <tag>HEAD</tag>
     </scm>
 
+    <dependencies>
+        <!-- z-util-parser-json：HTTP 传输/客户端的 JSON-RPC 信封解析与序列化
+             （版本由根 dependencyManagement 统一钉 1.2.4，本模块不写版本） -->
+        <dependency>
+            <groupId>io.github.yuku123</groupId>
+            <artifactId>z-util-parser-json</artifactId>
+        </dependency>
+    </dependencies>
 
 </project>

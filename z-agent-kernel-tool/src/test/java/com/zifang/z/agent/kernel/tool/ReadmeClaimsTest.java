@@ -1173,16 +1173,23 @@ public class ReadmeClaimsTest {
         }
         assertEquals(nonZero, readmeDist, "[测试] 分布行与实算不一致：README " + readmeDist + "，实算 " + nonZero);
 
-        // mcp 那 9 支：3 + 6
+        // mcp 那 21 支：stdio 3 + 6，HTTP(Streamable) 8 + 4（0.2.5 起，本机回环、不起子进程）
         Path mcpTest = repoRoot().resolve(
                 "z-agent-kernel-mcp/src/test/java/com/zifang/z/agent/kernel/mcp/StdioMcpTransportTest.java");
         Path mcpTimeout = repoRoot().resolve(
                 "z-agent-kernel-mcp/src/test/java/com/zifang/z/agent/kernel/mcp/StdioMcpTransportTimeoutTest.java");
-        assertTrue(Files.isRegularFile(mcpTest) && Files.isRegularFile(mcpTimeout), "[测试] mcp 两个测试文件不在盘");
+        Path mcpHttp = repoRoot().resolve(
+                "z-agent-kernel-mcp/src/test/java/com/zifang/z/agent/kernel/mcp/HttpMcpTransportTest.java");
+        Path mcpHttpClient = repoRoot().resolve(
+                "z-agent-kernel-mcp/src/test/java/com/zifang/z/agent/kernel/mcp/HttpMcpClientTest.java");
+        assertTrue(Files.isRegularFile(mcpTest) && Files.isRegularFile(mcpTimeout), "[测试] mcp 两个 stdio 测试文件不在盘");
         assertEquals(3, countTestAnnotations(readText(mcpTest)), "[测试] StdioMcpTransportTest 不是 3 支");
         assertEquals(6, countTestAnnotations(readText(mcpTimeout)), "[测试] StdioMcpTransportTimeoutTest 不是 6 支");
-        assertEquals(9, (int) nonZero.get("mcp"), "[测试] mcp 模块不是 9 支");
-        assertTrue(testSec.contains("那 9 支"), "[测试] README 没写 mcp 那 9 支");
+        assertTrue(Files.isRegularFile(mcpHttp) && Files.isRegularFile(mcpHttpClient), "[测试] mcp 两个 HTTP 测试文件不在盘");
+        assertEquals(8, countTestAnnotations(readText(mcpHttp)), "[测试] HttpMcpTransportTest 不是 8 支");
+        assertEquals(4, countTestAnnotations(readText(mcpHttpClient)), "[测试] HttpMcpClientTest 不是 4 支");
+        assertEquals(21, (int) nonZero.get("mcp"), "[测试] mcp 模块不是 21 支");
+        assertTrue(testSec.contains("那 9 支"), "[测试] README 没写 mcp stdio 那 9 支");
     }
 
     /** 文档目录与 License：点名的路径在盘，根 pom 的 licenses 与 README 一致。 */
