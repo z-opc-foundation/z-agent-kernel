@@ -123,7 +123,8 @@ public class GeminiProvider implements LlmProvider {
                 usage = new TokenUsage(
                         u.path("promptTokenCount").asLong(0L),
                         u.path("candidatesTokenCount").asLong(0L),
-                        u.path("totalTokenCount").asLong(0L));
+                        u.path("totalTokenCount").asLong(0L),
+                        u.path("cachedContentTokenCount").asLong(0L), 0L);
             }
             List<ChatCompletionsResponse.Choice> choices = new ArrayList<>();
             String finish = null;
@@ -261,7 +262,8 @@ public class GeminiProvider implements LlmProvider {
             TokenUsage usage = new TokenUsage(
                     u.path("promptTokenCount").asLong(0L),
                     u.path("candidatesTokenCount").asLong(0L),
-                    u.path("totalTokenCount").asLong(0L));
+                    u.path("totalTokenCount").asLong(0L),
+                    u.path("cachedContentTokenCount").asLong(0L), 0L);
 
             List<ChatCompletionsResponse.Choice> choices = new ArrayList<>();
             JsonCursor arr = root.path("candidates");

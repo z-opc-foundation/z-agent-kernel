@@ -110,6 +110,7 @@ public class OpenAIProvider implements LlmProvider {
                     if (usage != null && (usage.getPromptTokens() > 0 || usage.getCompletionTokens() > 0)) {
                         state.promptTokens = usage.getPromptTokens();
                         state.completionTokens = usage.getCompletionTokens();
+                        state.cacheReadTokens = usage.getCacheReadTokens();
                     }
                     for (ChatCompletionsResponse.Choice c : chunk.getChoices()) {
                         if (c.getFinishReason() != null && !c.getFinishReason().isEmpty()) {
@@ -146,7 +147,8 @@ public class OpenAIProvider implements LlmProvider {
                             state.id, state.model,
                             Collections.singletonList(new ChatCompletionsResponse.Choice(0, "", "", calls, reason)),
                             new TokenUsage(state.promptTokens, state.completionTokens,
-                                    state.promptTokens + state.completionTokens),
+                                    state.promptTokens + state.completionTokens,
+                                    state.cacheReadTokens, 0L),
                             reason,
                             Collections.<String, Object>singletonMap(ChatCompletionsResponse.METADATA_AGGREGATE, Boolean.TRUE));
                     onChunk.accept(aggregate);
@@ -176,6 +178,7 @@ public class OpenAIProvider implements LlmProvider {
         String finishReason;
         long promptTokens;
         long completionTokens;
+        long cacheReadTokens;
     }
 
     /**
@@ -248,10 +251,13 @@ public class OpenAIProvider implements LlmProvider {
             TokenUsage usage = TokenUsage.empty();
             JsonCursor usageNode = root.path("usage");
             if (usageNode.isObject() && usageNode.size() > 0) {
+                JsonCursor details = usageNode.path("prompt_tokens_details");
                 usage = new TokenUsage(
                         usageNode.path("prompt_tokens").asLong(0L),
                         usageNode.path("completion_tokens").asLong(0L),
-                        usageNode.path("total_tokens").asLong(0L));
+                        usageNode.path("total_tokens").asLong(0L),
+                        details.isObject() ? details.path("cached_tokens").asLong(0L) : 0L,
+                        0L);
             }
             for (int i = 0; i < arr.size(); i++) {
                 JsonCursor c = arr.at(i);
@@ -429,10 +435,13 @@ public class OpenAIProvider implements LlmProvider {
                 choices.add(new ChatCompletionsResponse.Choice(idx, content, tcs, textOrNull(c, "finish_reason")));
             }
             JsonCursor u = root.path("usage");
+            JsonCursor details = u.path("prompt_tokens_details");
             TokenUsage usage = new TokenUsage(
                     u.path("prompt_tokens").asLong(0L),
                     u.path("completion_tokens").asLong(0L),
-                    u.path("total_tokens").asLong(0L));
+                    u.path("total_tokens").asLong(0L),
+                    details.isObject() ? details.path("cached_tokens").asLong(0L) : 0L,
+                    0L);
             return new ChatCompletionsResponse(id, model, choices, usage, finish, Collections.emptyMap());
         } catch (Exception e) {
             throw new LlmException(name(), "parseResponse failed: " + raw, e);

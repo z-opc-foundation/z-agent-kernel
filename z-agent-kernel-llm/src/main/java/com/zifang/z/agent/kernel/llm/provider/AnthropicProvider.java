@@ -159,9 +159,7 @@ public class AnthropicProvider implements LlmProvider {
                     String id = textOrNull(root.path("message"), "id");
                     String model = textOrNull(root.path("message"), "model");
                     JsonCursor u = root.path("message").path("usage");
-                    TokenUsage usage = new TokenUsage(u.path("input_tokens").asLong(0L),
-                            u.path("output_tokens").asLong(0L),
-                            u.path("input_tokens").asLong(0L) + u.path("output_tokens").asLong(0L));
+                    TokenUsage usage = anthropicUsage(u);
                     List<ChatCompletionsResponse.Choice> choices = new ArrayList<>();
                     choices.add(new ChatCompletionsResponse.Choice(0, "", Collections.emptyList(), null));
                     return new ChatCompletionsResponse(id, model, choices, usage, null, Collections.emptyMap());
@@ -183,9 +181,7 @@ public class AnthropicProvider implements LlmProvider {
                 case "message_delta": {
                     String stopReason = textOrNull(root.path("delta"), "stop_reason");
                     JsonCursor u = root.path("usage");
-                    TokenUsage usage = new TokenUsage(u.path("input_tokens").asLong(0L),
-                            u.path("output_tokens").asLong(0L),
-                            u.path("input_tokens").asLong(0L) + u.path("output_tokens").asLong(0L));
+                    TokenUsage usage = anthropicUsage(u);
                     List<ChatCompletionsResponse.Choice> choices = new ArrayList<>();
                     choices.add(new ChatCompletionsResponse.Choice(0, "", Collections.emptyList(), stopReason));
                     return new ChatCompletionsResponse(lastMessageId, lastMessageModel, choices, usage, stopReason, Collections.emptyMap());
@@ -331,10 +327,7 @@ public class AnthropicProvider implements LlmProvider {
             }
 
             JsonCursor u = root.path("usage");
-            TokenUsage usage = new TokenUsage(
-                    u.path("input_tokens").asLong(0L),
-                    u.path("output_tokens").asLong(0L),
-                    u.path("input_tokens").asLong(0L) + u.path("output_tokens").asLong(0L));
+            TokenUsage usage = anthropicUsage(u);
 
             List<ChatCompletionsResponse.Choice> choices = new ArrayList<>();
             choices.add(new ChatCompletionsResponse.Choice(0, textBuf.toString(), tcs, stopReason));
@@ -357,4 +350,18 @@ public class AnthropicProvider implements LlmProvider {
         JsonCursor n = node.path(field);
         return n.isMissing() || n.isNull() ? null : n.asText();
     }
+
+    /**
+     * Anthropic usage → TokenUsage. {@code input_tokens} 不含缓存两列, prompt 口径取三者之和,
+     * 与 OpenAI 的 "prompt_tokens 含缓存" 不同 — 计费方按 TokenUsage.cacheRead/Write 拆分即可.
+     */
+    private static TokenUsage anthropicUsage(JsonCursor u) {
+        long input = u.path("input_tokens").asLong(0L);
+        long output = u.path("output_tokens").asLong(0L);
+        long cacheRead = u.path("cache_read_input_tokens").asLong(0L);
+        long cacheWrite = u.path("cache_creation_input_tokens").asLong(0L);
+        return new TokenUsage(input + cacheRead + cacheWrite, output,
+                input + cacheRead + cacheWrite + output, cacheRead, cacheWrite);
+    }
+
 }
