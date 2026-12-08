@@ -8,6 +8,7 @@ import com.zifang.z.agent.kernel.llm.LlmProvider;
 import com.zifang.z.agent.kernel.llm.Model;
 import com.zifang.z.agent.kernel.llm.support.LlmException;
 import com.zifang.z.agent.kernel.llm.support.LlmHttp;
+import com.zifang.z.agent.kernel.llm.support.ThinkingTagSplitter;
 import com.zifang.z.agent.kernel.message.Msg;
 import com.zifang.z.agent.kernel.message.ToolCall;
 import com.zifang.z.agent.kernel.types.MessageRole;
@@ -97,23 +98,148 @@ public class OpenAIProvider implements LlmProvider {
     public void streamChat(ChatCompletionsRequest request, Consumer<ChatCompletionsResponse> onChunk,
                            Consumer<Throwable> onError, Runnable onComplete) {
         Map<String, Object> body = buildRequestBody(request, true);
+        StreamState state = new StreamState();
         http.postJsonStream(apiBase + "/chat/completions", authHeaders(), body,
                 line -> {
                     if ("[DONE]".equals(line)) return;
-                    ChatCompletionsResponse chunk = parseStreamChunk(line);
-                    if (chunk != null) onChunk.accept(chunk);
+                    ChatCompletionsResponse chunk = parseStreamChunk(line, state.calls);
+                    if (chunk == null) return;
+                    state.id = chunk.getId() != null ? chunk.getId() : state.id;
+                    state.model = chunk.getModel() != null ? chunk.getModel() : state.model;
+                    TokenUsage usage = chunk.getUsage();
+                    if (usage != null && (usage.getPromptTokens() > 0 || usage.getCompletionTokens() > 0)) {
+                        state.promptTokens = usage.getPromptTokens();
+                        state.completionTokens = usage.getCompletionTokens();
+                    }
+                    for (ChatCompletionsResponse.Choice c : chunk.getChoices()) {
+                        if (c.getFinishReason() != null && !c.getFinishReason().isEmpty()) {
+                            state.finishReason = c.getFinishReason();
+                        }
+                        // 正文里可能混着裸思考标签 ⇒ 分流走思考通道，正文流恒为纯正文
+                        ThinkingTagSplitter.Split split = state.splitter.split(c.getContent());
+                        if (split.hasText()) {
+                            emit(onChunk, state, split.getText(), "", Collections.<ToolCall>emptyList(), null);
+                        }
+                        if (split.hasReasoning()) {
+                            emit(onChunk, state, "", split.getReasoning(), Collections.<ToolCall>emptyList(), null);
+                        }
+                        if (c.getReasoning() != null && !c.getReasoning().isEmpty()) {
+                            emit(onChunk, state, "", c.getReasoning(), Collections.<ToolCall>emptyList(), null);
+                        }
+                    }
                 },
                 onError,
-                onComplete);
+                () -> {
+                    // 流末收尾：切分器残片归位 + 补一个「聚合块」
+                    ThinkingTagSplitter.Split tail = state.splitter.flush();
+                    if (tail.hasText()) {
+                        emit(onChunk, state, tail.getText(), "", Collections.<ToolCall>emptyList(), null);
+                    }
+                    if (tail.hasReasoning()) {
+                        emit(onChunk, state, "", tail.getReasoning(), Collections.<ToolCall>emptyList(), null);
+                    }
+                    List<ToolCall> calls = state.calls.toList();
+                    String reason = calls.isEmpty()
+                            ? (state.finishReason == null || state.finishReason.isEmpty() ? "stop" : state.finishReason)
+                            : "tool_calls";
+                    ChatCompletionsResponse aggregate = new ChatCompletionsResponse(
+                            state.id, state.model,
+                            Collections.singletonList(new ChatCompletionsResponse.Choice(0, "", "", calls, reason)),
+                            new TokenUsage(state.promptTokens, state.completionTokens,
+                                    state.promptTokens + state.completionTokens),
+                            reason,
+                            Collections.<String, Object>singletonMap(ChatCompletionsResponse.METADATA_AGGREGATE, Boolean.TRUE));
+                    onChunk.accept(aggregate);
+                    if (onComplete != null) {
+                        onComplete.run();
+                    }
+                });
+    }
+
+    private static void emit(Consumer<ChatCompletionsResponse> onChunk, StreamState state,
+                              String content, String reasoning, List<ToolCall> toolCalls, String finishReason) {
+        onChunk.accept(new ChatCompletionsResponse(state.id, state.model,
+                Collections.singletonList(new ChatCompletionsResponse.Choice(0, content, reasoning, toolCalls, finishReason)),
+                TokenUsage.empty(), finishReason, Collections.<String, Object>emptyMap()));
+    }
+
+    /**
+     * 单条流的累积状态（tool_calls 分片按 index 归并 + 思考切分器）。
+     *
+     * <p>⚠ 每条流一个实例：切分器与分片归并都是有状态的。
+     */
+    static final class StreamState {
+        final ThinkingTagSplitter splitter = new ThinkingTagSplitter();
+        final ToolCallAccumulator calls = new ToolCallAccumulator();
+        String id;
+        String model;
+        String finishReason;
+        long promptTokens;
+        long completionTokens;
+    }
+
+    /**
+     * tool_calls 分片归并：OpenAI 协议里同一次调用的 name/arguments 会分多个 chunk 到达，
+     * 用 {@code index} 归并（并行多个调用时 arguments 会交错，只按顺序拼会串味）。
+     */
+    static final class ToolCallAccumulator {
+        private final java.util.TreeMap<Integer, StringBuilder> arguments =
+                new java.util.TreeMap<Integer, StringBuilder>();
+        private final java.util.TreeMap<Integer, String> ids = new java.util.TreeMap<Integer, String>();
+        private final java.util.TreeMap<Integer, String> names = new java.util.TreeMap<Integer, String>();
+
+        void accept(int index, String id, String name, String args) {
+            if (id != null && !id.isEmpty()) {
+                ids.put(index, id);
+            }
+            if (name != null && !name.isEmpty()) {
+                String prev = names.get(index);
+                names.put(index, prev == null || prev.isEmpty() ? name : prev + name);
+            }
+            if (args != null && !args.isEmpty()) {
+                StringBuilder buf = arguments.get(index);
+                if (buf == null) {
+                    buf = new StringBuilder();
+                    arguments.put(index, buf);
+                }
+                buf.append(args);
+            }
+        }
+
+        List<ToolCall> toList() {
+            List<ToolCall> out = new java.util.ArrayList<ToolCall>();
+            int seq = 0;
+            for (java.util.Map.Entry<Integer, StringBuilder> entry : arguments.entrySet()) {
+                int index = entry.getKey();
+                String name = names.get(index);
+                if (name == null || name.isEmpty()) {
+                    continue;
+                }
+                String id = ids.get(index);
+                out.add(new ToolCall(id == null || id.isEmpty() ? "call_" + (seq++) : id,
+                        name, entry.getValue().toString()));
+            }
+            return out;
+        }
     }
 
     /**
      * 解析 OpenAI 兼容协议的单条 SSE 数据行. 返回的 ChatCompletionsResponse 表示这一个增量 chunk.
-     * <p>OpenAI 格式: data: {"id":..., "choices":[{"delta":{"role":..., "content":..., "tool_calls":[...]}}]}
+     * <p>OpenAI 格式: data: {"id":..., "choices":[{"delta":{"role":..., "content":..., "reasoning_content":..., "tool_calls":[...]}}]}
+     *
+     * @param calls 分片归并器（可为 null ⇒ 不归并，逐行原样返回 tool_calls）
      */
     protected ChatCompletionsResponse parseStreamChunk(String line) {
+        return parseStreamChunk(line, null);
+    }
+
+    protected ChatCompletionsResponse parseStreamChunk(String line, ToolCallAccumulator calls) {
         try {
             JsonCursor root = JsonCursor.of(JsonUtil.parse(line));
+            String error = errorFrameText(root);
+            if (error != null) {
+                throw new LlmException(name(), "provider error frame: " + error);
+            }
             String id = textOrNull(root, "id");
             String model = textOrNull(root, "model");
             JsonCursor arr = root.path("choices");
@@ -134,24 +260,55 @@ public class OpenAIProvider implements LlmProvider {
                 if (delta.has("content") && !delta.path("content").isNull()) {
                     contentBuf.append(delta.path("content").asText());
                 }
+                String reasoning = textOrNull(delta, "reasoning_content");
                 List<ToolCall> tcs = new ArrayList<>();
                 JsonCursor tcArr = delta.path("tool_calls");
                 if (tcArr.isArray()) {
+                    int seq = 0;
                     for (JsonCursor t : tcArr.elements()) {
                         JsonCursor fn = t.path("function");
                         String args = textOrNull(fn, "arguments");
-                        tcs.add(new ToolCall(textOrNull(t, "id"), textOrNull(fn, "name"),
-                                args == null ? "{}" : args));
+                        String callId = textOrNull(t, "id");
+                        String callName = textOrNull(fn, "name");
+                        if (calls != null) {
+                            int index = (int) t.path("index").asLong(seq);
+                            calls.accept(index, callId, callName, args);
+                        } else {
+                            tcs.add(new ToolCall(callId, callName, args == null ? "{}" : args));
+                        }
+                        seq++;
                     }
                 }
                 String fr = textOrNull(c, "finish_reason");
                 if (fr != null) finish = fr;
-                choices.add(new ChatCompletionsResponse.Choice(i, contentBuf.toString(), tcs, fr));
+                choices.add(new ChatCompletionsResponse.Choice(i, contentBuf.toString(), reasoning, tcs, fr));
             }
             return new ChatCompletionsResponse(id, model, choices, usage, finish, java.util.Collections.emptyMap());
+        } catch (LlmException e) {
+            throw e;
         } catch (Exception e) {
             throw new LlmException(name(), "parseStreamChunk failed: " + line, e);
         }
+    }
+
+    /**
+     * 网关错误帧 {@code {"error":{...}}} 的可读文案（无错误帧返回 null）。
+     */
+    protected static String errorFrameText(JsonCursor root) {
+        JsonCursor error = root.path("error");
+        if (error.isMissing() || error.isNull()) {
+            return null;
+        }
+        if (error.isObject()) {
+            String message = textOrNull(error, "message");
+            if (message != null && !message.isEmpty()) {
+                return message;
+            }
+            String type = textOrNull(error, "type");
+            return type != null && !type.isEmpty() ? type : "上游返回错误帧";
+        }
+        String text = error.isScalar() ? error.asText() : null;
+        return text != null && !text.isEmpty() ? text : "上游返回错误帧";
     }
 
     // ---- 内部 helper ----

@@ -18,6 +18,14 @@ import java.util.Map;
  */
 public final class ChatCompletionsResponse {
 
+    /**
+     * 「聚合块」标记 —— 流式结束时 provider 补发的那个块的 {@code providerMetadata} 键。
+     *
+     * <p>该块的 {@code toolCalls} 是<b>整轮完整</b>的工具调用（增量块里的是分片），
+     * {@code content} 为空（正文已按增量发过）。
+     */
+    public static final String METADATA_AGGREGATE = "aggregate";
+
     private final String id;
     private final String model;
     private final List<Choice> choices;
@@ -75,12 +83,19 @@ public final class ChatCompletionsResponse {
 
         private final int index;
         private final String content;
+        private final String reasoning;
         private final List<com.zifang.z.agent.kernel.message.ToolCall> toolCalls;
         private final String finishReason;
 
         public Choice(int index, String content, List<com.zifang.z.agent.kernel.message.ToolCall> toolCalls, String finishReason) {
+            this(index, content, "", toolCalls, finishReason);
+        }
+
+        public Choice(int index, String content, String reasoning,
+                      List<com.zifang.z.agent.kernel.message.ToolCall> toolCalls, String finishReason) {
             this.index = index;
             this.content = content;
+            this.reasoning = reasoning == null ? "" : reasoning;
             this.toolCalls = toolCalls == null ? Collections.emptyList() : Collections.unmodifiableList(toolCalls);
             this.finishReason = finishReason;
         }
@@ -91,6 +106,16 @@ public final class ChatCompletionsResponse {
 
         public String getContent() {
             return content;
+        }
+
+        /**
+         * 思考内容（模型推理过程）——与 {@link #getContent() 正文} <b>分属两条通道</b>。
+         *
+         * <p>来源有二：上游独立的 {@code reasoning_content} 字段，或上游把思考以裸标签
+         * （{@code <think>…}）塞进 content 后被 {@code ThinkingTagSplitter} 切出。
+         */
+        public String getReasoning() {
+            return reasoning;
         }
 
         public List<com.zifang.z.agent.kernel.message.ToolCall> getToolCalls() {

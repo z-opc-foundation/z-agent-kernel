@@ -20,8 +20,8 @@ provider、stdio MCP 传输）一次性收口，上层只声明自己用到的�
 | **仓库** | `z-agent-kernel`（`packaging=pom` 聚合根 + 26 个 `jar` 子模块） |
 | **Maven 坐标** | `io.github.yuku123:z-agent-kernel:${revision}` |
 | **当前版本** | `0.2.4`（根 POM `<revision>`，CI-friendly + flatten-maven-plugin 1.7.3，`flattenMode=oss`） |
-| **父项目** | `io.github.yuku123:z-boot-parent:1.2.4`（`<relativePath/>` 留空，parent 在 repo1 不在磁盘；2026-10-30 Java17/SB3 火车，实测 200） |
-| **父链下发** | `z-boot-parent:1.2.4` 的自身 parent 是 `z-boot:1.0.19`；**1.2.0 已不再 import `z-boot-fleet` / `z-boot-dependencies`**（那两个仓已退役），版本表直接由 parent 自身属性下发：`<z-agent-kernel.version>=0.2.1`、`<java.version>=17`、`<maven.compiler.source/target>=17`、`<spring-boot.version>=3.3.13`、`<jackson.version>=2.18.6`、`<okhttp.version>=4.12.0` |
+| **父项目** | `io.github.yuku123:z-boot-parent:1.2.6`（`<relativePath/>` 留空，parent 在 repo1 不在磁盘；2026-10-30 Java17/SB3 火车，实测 200） |
+| **父链下发** | `z-boot-parent:1.2.6` 的自身 parent 是 `z-boot:1.0.19`；**1.2.0 已不再 import `z-boot-fleet` / `z-boot-dependencies`**（那两个仓已退役），版本表直接由 parent 自身属性下发：`<z-agent-kernel.version>=0.2.1`、`<java.version>=17`、`<maven.compiler.source/target>=17`、`<spring-boot.version>=3.3.13`、`<jackson.version>=2.18.6`、`<okhttp.version>=4.12.0` |
 | **Maven Central** | **`0.2.3` 已发布**：2026-10-20 逐个实测 26 个坐标（聚合根 + 25 模块）的 `maven-metadata.xml`，**每一个**都列出 `0.1.0` / `0.1.1` / `0.2.1` / `0.2.2` / `0.2.3`；**`0.2.0` 从未发布**（全坐标实测 404）。**`0.2.4` 为本地领先版（新增 `asr` 坐标，共 27 个），尚未发布** |
 | **默认端口** | 无（库仓，不启动进程） |
 | **运行口径** | Java 17（`java.version=17`、`maven.compiler.source/target=17` 由父链下发）· Spring Boot **未使用**（`org.springframework` 命中 **0 个文件**） |
@@ -104,8 +104,8 @@ z-agent-kernel/
 └── z-agent-kernel-app/        # LlmAgent（implements Agent，0.2.3 新增）+ package-info
 ```
 
-规模实测：main `113` 个 `.java`（= 26 `package-info` + 30 `interface` + 55 `class` + 2 `enum`）共
-**8114** 行；test 侧 **2026-10-23 快照**：`20` 个 `.java` 共 **4497** 行（不含本仓 README 自守卫）。**没有任何模块设 `maven.deploy.skip`**（实测 grep 0 命中），
+规模实测：main `115` 个 `.java`（= 26 `package-info` + 30 `interface` + 57 `class` + 2 `enum`）共
+**9008** 行；test 侧 **2026-10-23 快照**：`20` 个 `.java` 共 **4497** 行（不含本仓 README 自守卫）。**没有任何模块设 `maven.deploy.skip`**（实测 grep 0 命中），
 所以 27 个坐标全部可发布 —— 这点与 z-ctc 的"演示应用永不上传"模型不同。
 
 ### 运行时契约：代码真正支持的 vs 只写了接口的
@@ -117,7 +117,7 @@ main 代码里的跨模块 `import` 边只有这些（逐文件实测）：
 
 ```
 agent      -> message(6)  tool(1)  types(2)
-app        -> agent(4)  llm(3)  message(3)  tool(2)  types(2)
+app        -> agent(9)  llm(6)  message(6)  tool(4)  types(4)
 asr        -> types(2)
 llm        -> message(12) tool(1)  types(12)
 memory     -> message(3)
@@ -140,10 +140,10 @@ MemoryStore|SessionStore|McpClient|CredentialStore|Skill|Tool` 的类分布为
    `PermissionCheck.PermissionDeniedException`、`MiddlewareChain.MiddlewareAbortedException`、
    `InterruptFlag.AgentInterruptedException`）。
    （`app` 已不再是空壳：0.2.3 起有 `LlmAgent` 实现 `Agent`。）
-2. **139 支 `@Test` 只落在 12 个模块**：`tool` 28 / `agent` 19 / `llm` 22 / `tts` 18 / `asr` 12 /
-   `app` 11 / `mcp` 9 / `types` 8 / `skill` 4 / `realtime` 4 / `credential` 2 / `state` 2；其余 **14 个模块零测试**（`classifier` / `console` / `embedding` / `event` /
+2. **167 支 `@Test` 只落在 12 个模块**：`llm` 46 / `tool` 28 / `agent` 19 / `tts` 18 / `app` 15 /
+   `asr` 12 / `mcp` 9 / `types` 8 / `skill` 4 / `realtime` 4 / `credential` 2 / `state` 2；其余 **14 个模块零测试**（`classifier` / `console` / `embedding` / `event` /
    `exception` / `formatter` / `memory` / `message` / `middleware` / `permission` / `pipeline` /
-   `rag` / `tui` / `workspace`）—— `llm` 那 22 支测的是**组合层**（故障切换 / 零模型规则应答），
+   `rag` / `tui` / `workspace`）—— `llm` 那 46 支测的是**协议层与组合层**（故障切换 / 零模型规则应答），
    7 个 provider 实现本身仍一支没测。
    复算（口径排除本仓 README 自守卫 `ReadmeClaimsTest.java`，否则 `tool` 会被自己数进去）：
    `for m in z-agent-kernel-*; do printf "%-14s %s\n" "${m#z-agent-kernel-}" "$(rg --no-ignore -c '@Test' -g '!ReadmeClaimsTest.java' "$m" 2>/dev/null | awk -F: '{s+=$2} END {print s+0}')"; done`
@@ -175,7 +175,7 @@ MemoryStore|SessionStore|McpClient|CredentialStore|Skill|Tool` 的类分布为
 
 | 层级 | 技术（全部来自 pom 实测） |
 |------|---------------------------|
-| 语言 / 运行时 | Java 17（2026-10-30 火车；口径由 `z-boot-parent:1.2.4` 下发，本仓不重复声明） |
+| 语言 / 运行时 | Java 17（2026-10-30 火车；口径由 `z-boot-parent:1.2.6` 下发，本仓不重复声明） |
 | 构建 | Maven · CI-friendly `${revision}` + `flatten-maven-plugin:1.7.3`（`updatePomFile=true`, `oss`） |
 | HTTP / 流式 | `com.squareup.okhttp3:okhttp` + `okhttp-sse` 4.12.0 —— **仅 `llm` 模块使用** |
 | JSON | 走 `z-util-parser-json`（仅 `llm` 模块声明）—— **全仓零 Jackson 坐标**：没有任何 pom 声明该坐标，源码零 `com.fasterxml` import；只有根 pom 与 `llm/pom.xml` 的注释里提过版本号 |
@@ -191,10 +191,10 @@ MemoryStore|SessionStore|McpClient|CredentialStore|Skill|Tool` 的类分布为
 
 ```bash
 mvn clean install -DskipTests   # 全 reactor：聚合根 + 26 模块
-mvn test                        # 139 支测试（复算口径排除本仓 README 自守卫），纯 JVM
+mvn test                        # 167 支测试（复算口径排除本仓 README 自守卫），纯 JVM
 ```
 
-解析顺序要求能拿到 `io.github.yuku123:z-boot-parent:1.2.4`（实测 repo1 200）。模块 POM 的
+解析顺序要求能拿到 `io.github.yuku123:z-boot-parent:1.2.6`（实测 repo1 200）。模块 POM 的
 `<dependency>` 一律不写字面版本：兄弟模块由根 DM 的 27 条 `${project.version}` 自钉，第三方由父链下发。
 
 ### 作为依赖消费
@@ -262,10 +262,10 @@ LlmProvider provider = new OpenAIProvider(apiKeyFromStore, apiBase);  // key 只
 ## 🧪 测试
 
 ```bash
-mvn -o test                     # 139 支（复算口径排除本仓 README 自守卫）；JDK 8 编译产物，不起端口
+mvn -o test                     # 167 支（复算口径排除本仓 README 自守卫）；JDK 8 编译产物，不起端口
 ```
 
-- 分布（复算口径排除本仓 README 自守卫 `ReadmeClaimsTest.java`）：`tool` 28 / `agent` 19 / `llm` 22 / `tts` 18 / `asr` 12 / `app` 11 / `mcp` 9 / `types` 8 / `skill` 4 / `realtime` 4 / `credential` 2 / `state` 2，合计 139 支。
+- 分布（复算口径排除本仓 README 自守卫 `ReadmeClaimsTest.java`）：`llm` 46 / `tool` 28 / `agent` 19 / `tts` 18 / `app` 15 / `asr` 12 / `mcp` 9 / `types` 8 / `skill` 4 / `realtime` 4 / `credential` 2 / `state` 2，合计 167 支。
 - **唯一碰操作系统的是 `mcp` 模块那 9 支**（`StdioMcpTransportTest` 3 支 + `StdioMcpTransportTimeoutTest` 6 支）：
   它们拿 `/bin/cat` 当"回声 MCP server"起子进程（`new StdioMcpTransport(Arrays.asList("/bin/cat"))`）。
   ⇒ 这 9 支在无 POSIX shell 的环境下会红，不是网络红；`llm` 的 7 个 provider 完全不进测试，因此本仓测试**不会发出任何外网请求**。
@@ -314,7 +314,7 @@ mvn -P central deploy           # source jar + javadoc jar + gpg 签名 + centra
   传浮点一律被拒成 `2013 invalid params, invalid message format`（2026-10-23 真实链路实测：浮点 `0.0`/`1.0`/`2.0` 全被拒，整型 `0`/`1`/`2` 全通过）。
   ⇒ 0.2.4 已把 `pitch` 改成 **`int` 半音偏移、默认 0**，从**类型上**杜绝实现方把它序列化成浮点。
 - 根 POM 注释（`pom.xml:143-146`）仍写"`z-boot-fleet` 里 kernel 槽位钉的是 0.1.1（0.2.0/0.2.1 实测 404）"（该注释已陈旧：fleet 文件夹随 2026-10-08 火车制拓扑退役，槽位并进了 `z-boot-parent`），
-  已过期两重：`z-boot-fleet` 仓已退役（版本表并进 `z-boot-parent:1.2.4`，该格现钉 `0.2.1`），
+  已过期两重：`z-boot-fleet` 仓已退役（版本表并进 `z-boot-parent:1.2.6`，该格现钉 `0.2.1`），
   且 `0.2.1` / `0.2.2` / `0.2.3` 现在都在 repo1 上（`maven-metadata.xml` 实测）。
 
 ---
