@@ -103,6 +103,8 @@ public class StreamingLlmAgent implements Agent {
     private final long maxTokens;
     private final InterruptFlag interrupt;
     private final long turnTimeoutSeconds;
+    /** 采样温度（可空 = 用上游默认）；业务侧按需设置 */
+    private volatile Double temperature;
 
     public StreamingLlmAgent(String name, LlmProvider provider, String model, String systemPrompt,
                              List<Tool> tools, int maxSteps) {
@@ -144,6 +146,11 @@ public class StreamingLlmAgent implements Agent {
 
     public List<Tool> getTools() {
         return tools;
+    }
+
+    /** 设置采样温度（null = 用上游默认）；须在 run/streamRun 之前设置 */
+    public void setTemperature(Double temperature) {
+        this.temperature = temperature;
     }
 
     public String getModel() {
@@ -283,7 +290,7 @@ public class StreamingLlmAgent implements Agent {
     private Turn callModelSync(List<Msg> msgs, Listener l) {
         Turn turn = new Turn();
         ChatCompletionsResponse response = provider.chat(
-                new ChatCompletionsRequest(model, msgs, tools, null, null, null, false, null));
+                new ChatCompletionsRequest(model, msgs, tools, temperature, null, null, false, null));
         TokenUsage usage = response.getUsage();
         if (usage != null) {
             turn.promptTokens = usage.getPromptTokens();
@@ -310,7 +317,7 @@ public class StreamingLlmAgent implements Agent {
     private Turn callModelStreaming(List<Msg> msgs, Listener l) {
         final Turn turn = new Turn();
         final CountDownLatch done = new CountDownLatch(1);
-        provider.streamChat(new ChatCompletionsRequest(model, msgs, tools, null, null, null, true, null),
+        provider.streamChat(new ChatCompletionsRequest(model, msgs, tools, temperature, null, null, true, null),
                 chunk -> {
                     TokenUsage usage = chunk.getUsage();
                     if (usage != null && (usage.getPromptTokens() > 0 || usage.getCompletionTokens() > 0)) {
