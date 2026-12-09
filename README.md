@@ -105,7 +105,7 @@ z-agent-kernel/
 ```
 
 规模实测：main `117` 个 `.java`（= 26 `package-info` + 30 `interface` + 59 `class` + 2 `enum`）共
-**9720** 行；test 侧 **2026-10-23 快照**：`20` 个 `.java` 共 **4497** 行（不含本仓 README 自守卫）。**没有任何模块设 `maven.deploy.skip`**（实测 grep 0 命中），
+**9727** 行；test 侧 **2026-10-23 快照**：`20` 个 `.java` 共 **4497** 行（不含本仓 README 自守卫）。**没有任何模块设 `maven.deploy.skip`**（实测 grep 0 命中），
 所以 27 个坐标全部可发布 —— 这点与 z-ctc 的"演示应用永不上传"模型不同。
 
 ### 运行时契约：代码真正支持的 vs 只写了接口的

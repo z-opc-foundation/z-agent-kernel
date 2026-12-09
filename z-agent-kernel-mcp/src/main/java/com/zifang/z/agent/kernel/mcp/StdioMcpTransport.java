@@ -65,8 +65,15 @@ public final class StdioMcpTransport implements McpTransport {
                 + "\"capabilities\":{},"
                 + "\"clientInfo\":{\"name\":\"z-agent-kernel\",\"version\":\"0.2.0\"}}}";
         request(init);
-        // notifications/initialized
-        sendLine("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+        // notifications/initialized：通知类消息，本就不等响应。
+        // server 若在握手后立刻退出（如 `read 一行 → echo → exit`），这次写会撞 EPIPE——
+        // 那是「server 已走」的正常竞态，不该把 open() 整个炸掉：后续 request()
+        // 会因进程已死快速失败（这正是调用方要看到的行为）。
+        try {
+            sendLine("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+        } catch (IOException ignored) {
+            // server 握手后即退：忽略
+        }
     }
 
     /**
