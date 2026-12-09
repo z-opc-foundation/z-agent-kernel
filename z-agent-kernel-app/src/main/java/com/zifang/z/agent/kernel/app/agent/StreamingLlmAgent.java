@@ -378,7 +378,40 @@ public class StreamingLlmAgent implements Agent {
         if (request.getInput() != null) {
             msgs.add(request.getInput());
         }
-        return msgs;
+        return mergeLeadingSystem(msgs);
+    }
+
+    /**
+     * 把开头连续的 system 消息合并成一条。
+     *
+     * <p>部分 OpenAI 兼容上游（如 vLLM 系）只容忍「最前一条 system」，
+     * 见到第二条 system 直接 400 "System message must be at the beginning."
+     * 业务仓习惯把主提示/任务清单/工作目录等拆成多条 system，这里统一压平成一条，
+     * 用空行分隔，语义不变。非开头的 system（罕见）不动，交上游裁决。
+     */
+    private static List<Msg> mergeLeadingSystem(List<Msg> msgs) {
+        int leading = 0;
+        while (leading < msgs.size() && msgs.get(leading).getRole() == MessageRole.SYSTEM) {
+            leading++;
+        }
+        if (leading <= 1) {
+            return msgs;
+        }
+        StringBuilder merged = new StringBuilder();
+        for (int i = 0; i < leading; i++) {
+            String content = msgs.get(i).getContent();
+            if (content == null || content.isEmpty()) {
+                continue;
+            }
+            if (merged.length() > 0) {
+                merged.append("\n\n");
+            }
+            merged.append(content);
+        }
+        List<Msg> out = new ArrayList<Msg>(msgs.size());
+        out.add(Msg.system(merged.toString()));
+        out.addAll(msgs.subList(leading, msgs.size()));
+        return out;
     }
 
     /**

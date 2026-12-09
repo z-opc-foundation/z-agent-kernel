@@ -98,7 +98,20 @@ public class OpenAIProvider implements LlmProvider {
     public void streamChat(ChatCompletionsRequest request, Consumer<ChatCompletionsResponse> onChunk,
                            Consumer<Throwable> onError, Runnable onComplete) {
         Map<String, Object> body = buildRequestBody(request, true);
+        streamWithFallback(body, onChunk, onError, onComplete, true);
+    }
+
+    /**
+     * 发流式请求；若上游不认 {@code stream_options}（4xx 且报文提到它），
+     * 去掉该参数重发一次（宁可丢 usage，也不能整轮失败）。
+     */
+    private void streamWithFallback(Map<String, Object> body,
+                                    Consumer<ChatCompletionsResponse> onChunk,
+                                    Consumer<Throwable> onError,
+                                    Runnable onComplete,
+                                    boolean allowFallback) {
         StreamState state = new StreamState();
+        boolean[] failed = {false};
         http.postJsonStream(apiBase + "/chat/completions", authHeaders(), body,
                 line -> {
                     if ("[DONE]".equals(line)) return;
@@ -129,7 +142,17 @@ public class OpenAIProvider implements LlmProvider {
                         }
                     }
                 },
-                onError,
+                err -> {
+                    // 上游不认 stream_options → 去掉重发一次；其余错误直接上报
+                    if (allowFallback && body.containsKey("stream_options")
+                            && mentionsStreamOptions(err)) {
+                        Map<String, Object> retryBody = new LinkedHashMap<>(body);
+                        retryBody.remove("stream_options");
+                        streamWithFallback(retryBody, onChunk, onError, onComplete, false);
+                        return;
+                    }
+                    onError.accept(err);
+                },
                 () -> {
                     // 流末收尾：切分器残片归位 + 补一个「聚合块」
                     ThinkingTagSplitter.Split tail = state.splitter.flush();
@@ -158,8 +181,20 @@ public class OpenAIProvider implements LlmProvider {
                 });
     }
 
-    private static void emit(Consumer<ChatCompletionsResponse> onChunk, StreamState state,
-                              String content, String reasoning, List<ToolCall> toolCalls, String finishReason) {
+    /** 错误报文是否指向 stream_options（说明上游不认这个参数） */
+    private static boolean mentionsStreamOptions(Throwable err) {
+        Throwable cur = err;
+        while (cur != null) {
+            String msg = cur.getMessage();
+            if (msg != null && msg.contains("stream_options")) {
+                return true;
+            }
+            cur = cur.getCause();
+        }
+        return false;
+    }
+
+    private static void emit(Consumer<ChatCompletionsResponse> onChunk, StreamState state,                              String content, String reasoning, List<ToolCall> toolCalls, String finishReason) {
         onChunk.accept(new ChatCompletionsResponse(state.id, state.model,
                 Collections.singletonList(new ChatCompletionsResponse.Choice(0, content, reasoning, toolCalls, finishReason)),
                 TokenUsage.empty(), finishReason, Collections.<String, Object>emptyMap()));
@@ -336,7 +371,17 @@ public class OpenAIProvider implements LlmProvider {
         if (request.getTemperature() != null) body.put("temperature", request.getTemperature());
         if (request.getTopP() != null) body.put("top_p", request.getTopP());
         if (request.getMaxTokens() != null) body.put("max_tokens", request.getMaxTokens());
-        if (stream) body.put("stream", true);
+        if (stream) {
+            body.put("stream", true);
+            // 流式要拿到 usage：OpenAI 兼容上游（vLLM 系）默认不在流里回 usage，
+            // 需显式 stream_options.include_usage=true，否则末帧无 usage 字段。
+            // 用 providerParams 兜底覆盖（若调用方自己传了 stream_options 则不覆盖）。
+            if (!body.containsKey("stream_options")) {
+                Map<String, Object> streamOptions = new LinkedHashMap<>();
+                streamOptions.put("include_usage", true);
+                body.put("stream_options", streamOptions);
+            }
+        }
         if (request.getProviderParams() != null && !request.getProviderParams().isEmpty()) {
             body.putAll(request.getProviderParams());
         }
