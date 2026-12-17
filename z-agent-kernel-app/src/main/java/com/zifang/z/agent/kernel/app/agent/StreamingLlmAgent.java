@@ -6,6 +6,7 @@ import com.zifang.z.agent.kernel.agent.AgentRequest;
 import com.zifang.z.agent.kernel.agent.AgentResponse;
 import com.zifang.z.agent.kernel.agent.InterruptFlag;
 import com.zifang.z.agent.kernel.agent.IterationBudget;
+import com.zifang.z.agent.kernel.agent.SteerQueue;
 import com.zifang.z.agent.kernel.llm.ChatCompletionsRequest;
 import com.zifang.z.agent.kernel.llm.ChatCompletionsResponse;
 import com.zifang.z.agent.kernel.llm.LlmProvider;
@@ -92,6 +93,10 @@ public class StreamingLlmAgent implements Agent {
         /** 回合被用户停止（不再回灌、也不再执行后续工具） */
         default void onStopped() {
         }
+
+        /** 用户插话已注入消息流（count 为本批注入条数） */
+        default void onSteerApplied(int count) {
+        }
     }
 
     private final String name;
@@ -105,6 +110,8 @@ public class StreamingLlmAgent implements Agent {
     private final long turnTimeoutSeconds;
     /** 采样温度（可空 = 用上游默认）；业务侧按需设置 */
     private volatile Double temperature;
+    /** 运行中插话队列：工具调用间隙注入，不打断当前回合 */
+    private final SteerQueue steer = new SteerQueue();
 
     public StreamingLlmAgent(String name, LlmProvider provider, String model, String systemPrompt,
                              List<Tool> tools, int maxSteps) {
@@ -146,6 +153,11 @@ public class StreamingLlmAgent implements Agent {
 
     public List<Tool> getTools() {
         return tools;
+    }
+
+    /** 运行中插话：文本入队，下一次工具调用返回后以 user 消息注入消息流。 */
+    public void steer(String text) {
+        steer.add(text);
     }
 
     /** 设置采样温度（null = 用上游默认）；须在 run/streamRun 之前设置 */
@@ -270,6 +282,13 @@ public class StreamingLlmAgent implements Agent {
                 finishReason = "stopped";
                 output = Msg.assistant(STOPPED_TEXT);
                 break;
+            }
+            List<String> steered = steer.drain();
+            if (!steered.isEmpty()) {
+                for (String text : steered) {
+                    msgs.add(Msg.user(text));
+                }
+                l.onSteerApplied(steered.size());
             }
             AgentResponse.Step step = new AgentResponse.Step(steps.size(), "tool",
                     Msg.assistant(turn.text.toString()), null, Msg.user(join(observations)), 0L);

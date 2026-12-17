@@ -164,6 +164,64 @@ class StreamingLlmAgentTest {
         assertEquals(0, executed.get(), "取消后不得再执行工具");
     }
 
+    @Test
+    @DisplayName("运行中插话 ⇒ 工具调用间隙注入消息流并回调 onSteerApplied")
+    void steerIsInjectedBetweenToolCalls() {
+        final StreamingLlmAgent[] holder = new StreamingLlmAgent[1];
+        ScriptedProvider provider = new ScriptedProvider();
+        provider.enqueueToolCall("echo", "{\"x\":1}", "call_1");
+        provider.enqueueText("已按插话调整");
+
+        AtomicInteger executed = new AtomicInteger();
+        StreamingLlmAgent agent = new StreamingLlmAgent("local", provider, "test-model", null,
+                Collections.<Tool>singletonList(new BaseTool("echo", "回声") {
+                    @Override
+                    protected ToolResult doExecute(Map<String, Object> arguments) {
+                        executed.incrementAndGet();
+                        // 工具执行过程中用户插话
+                        holder[0].steer("顺便看看 b.txt");
+                        return ToolResult.text("ok");
+                    }
+                }), 8);
+        holder[0] = agent;
+        AgentResponse response = agent.run(new AgentRequest(Msg.user("读 a.txt"), null, null, null, null));
+
+        assertEquals("已按插话调整", response.getOutput().getContent());
+        assertEquals(1, executed.get());
+        assertEquals(2, provider.seen.size());
+        List<Msg> second = provider.seen.get(1);
+        Msg last = second.get(second.size() - 1);
+        assertEquals(MessageRole.USER, last.getRole(), "插话必须以 user 消息注入");
+        assertEquals("顺便看看 b.txt", last.getContent());
+    }
+
+    @Test
+    @DisplayName("流式监听方收到 onSteerApplied 计数")
+    void steerCallbackIsDelivered() {
+        final StreamingLlmAgent[] holder = new StreamingLlmAgent[1];
+        ScriptedProvider provider = new ScriptedProvider();
+        provider.enqueueToolCall("echo", "{\"x\":1}", "call_1");
+        provider.enqueueText("done");
+        final AtomicInteger steered = new AtomicInteger();
+        StreamingLlmAgent agent = new StreamingLlmAgent("local", provider, "test-model", null,
+                Collections.<Tool>singletonList(new BaseTool("echo", "回声") {
+                    @Override
+                    protected ToolResult doExecute(Map<String, Object> arguments) {
+                        holder[0].steer("改一下");
+                        return ToolResult.text("ok");
+                    }
+                }), 8);
+        holder[0] = agent;
+        agent.streamRun(new AgentRequest(Msg.user("hi"), null, null, null, null),
+                new StreamingLlmAgent.Listener() {
+                    @Override
+                    public void onSteerApplied(int count) {
+                        steered.addAndGet(count);
+                    }
+                }, null, null);
+        assertEquals(1, steered.get());
+    }
+
     // ── helpers ──
 
     /** 回声工具：把入参原样吐出来 */
