@@ -712,10 +712,10 @@ public class ReadmeClaimsTest {
                 "kotlin-stdlib", "kotlin-stdlib-common", "kotlin-stdlib-jdk7", "kotlin-stdlib-jdk8")), kotlinNames,
                 "[根 DM] kotlin 四件套名单不对：" + kotlinNames);
 
-        // z-util 四条 1.2.4（core / http-core / parser-json / dsl-kernel）
+        // z-util 四条（core / http-core / parser-json / dsl-kernel），三条已随收口升 1.2.19
         assertEquals(4, zutil.size(), "[根 DM] z-util 条数不是 4：" + zutil);
         for (String z : zutil) {
-            assertTrue(z.endsWith(":1.2.4"), "[根 DM] z-util 版本不是 1.2.4：" + z);
+            assertTrue(z.endsWith(":1.2.19"), "[根 DM] z-util 版本不是 1.2.19：" + z);
         }
     }
 

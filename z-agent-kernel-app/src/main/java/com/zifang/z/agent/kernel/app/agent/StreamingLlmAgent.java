@@ -1,6 +1,7 @@
 package com.zifang.z.agent.kernel.app.agent;
 
 import com.zifang.util.json.JsonUtil;
+import com.zifang.util.core.lang.StringUtil;
 import com.zifang.z.agent.kernel.agent.Agent;
 import com.zifang.z.agent.kernel.agent.AgentRequest;
 import com.zifang.z.agent.kernel.agent.AgentResponse;
@@ -447,7 +448,7 @@ public class StreamingLlmAgent implements Agent {
         }
         Map<String, Object> args;
         String raw = call.getArgumentsJson();
-        String trimmed = raw == null ? "" : raw.trim();
+        String trimmed = StringUtil.trimToEmpty(raw);
         if (trimmed.isEmpty()) {
             args = Collections.emptyMap();
         } else if (!trimmed.startsWith("{")) {

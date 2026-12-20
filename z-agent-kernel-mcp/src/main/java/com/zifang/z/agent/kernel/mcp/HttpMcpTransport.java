@@ -1,6 +1,7 @@
 package com.zifang.z.agent.kernel.mcp;
 
 import com.zifang.util.json.JsonUtil;
+import com.zifang.util.core.lang.StringUtil;
 import com.zifang.util.json.model.JsonObject;
 
 import java.io.ByteArrayOutputStream;
@@ -290,7 +291,7 @@ public final class HttpMcpTransport implements McpTransport {
      * 202/空体回 null，由调用方判断是否可接受。
      */
     static JsonObject parseEnvelope(Response resp) throws IOException {
-        String body = resp.body == null ? "" : resp.body.trim();
+        String body = StringUtil.trimToEmpty(resp.body);
         if (body.isEmpty()) {
             return null;
         }

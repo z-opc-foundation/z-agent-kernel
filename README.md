@@ -105,7 +105,7 @@ z-agent-kernel/
 ```
 
 规模实测：main `117` 个 `.java`（= 26 `package-info` + 30 `interface` + 59 `class` + 2 `enum`）共
-**9727** 行；test 侧 **2026-10-23 快照**：`20` 个 `.java` 共 **4497** 行（不含本仓 README 自守卫）。**没有任何模块设 `maven.deploy.skip`**（实测 grep 0 命中），
+**9748** 行；test 侧 **2026-10-23 快照**：`20` 个 `.java` 共 **4497** 行（不含本仓 README 自守卫）。**没有任何模块设 `maven.deploy.skip`**（实测 grep 0 命中），
 所以 27 个坐标全部可发布 —— 这点与 z-ctc 的"演示应用永不上传"模型不同。
 
 ### 运行时契约：代码真正支持的 vs 只写了接口的
@@ -117,7 +117,7 @@ main 代码里的跨模块 `import` 边只有这些（逐文件实测）：
 
 ```
 agent      -> message(6)  tool(1)  types(2)
-app        -> agent(9)  llm(6)  message(6)  tool(4)  types(4)
+app        -> agent(10)  llm(6)  message(6)  tool(4)  types(4)
 asr        -> types(2)
 llm        -> message(12) tool(1)  types(12)
 memory     -> message(3)
@@ -140,7 +140,7 @@ MemoryStore|SessionStore|McpClient|CredentialStore|Skill|Tool` 的类分布为
    `PermissionCheck.PermissionDeniedException`、`MiddlewareChain.MiddlewareAbortedException`、
    `InterruptFlag.AgentInterruptedException`）。
    （`app` 已不再是空壳：0.2.3 起有 `LlmAgent` 实现 `Agent`。）
-2. **185 支 `@Test` 只落在 12 个模块**：`llm` 52 / `tool` 28 / `agent` 19 / `tts` 18 / `app` 15 /
+2. **187 支 `@Test` 只落在 12 个模块**：`llm` 52 / `tool` 28 / `agent` 19 / `tts` 18 / `app` 17 /
    `asr` 12 / `mcp` 21 / `types` 8 / `skill` 4 / `realtime` 4 / `credential` 2 / `state` 2；其余 **14 个模块零测试**（`classifier` / `console` / `embedding` / `event` /
    `exception` / `formatter` / `memory` / `message` / `middleware` / `permission` / `pipeline` /
    `rag` / `tui` / `workspace`）—— `llm` 那 52 支测的是**协议层与组合层**（故障切换 / 零模型规则应答），
@@ -191,7 +191,7 @@ MemoryStore|SessionStore|McpClient|CredentialStore|Skill|Tool` 的类分布为
 
 ```bash
 mvn clean install -DskipTests   # 全 reactor：聚合根 + 26 模块
-mvn test                        # 185 支测试（复算口径排除本仓 README 自守卫），纯 JVM
+mvn test                        # 187 支测试（复算口径排除本仓 README 自守卫），纯 JVM
 ```
 
 解析顺序要求能拿到 `io.github.yuku123:z-boot-parent:1.2.6`（实测 repo1 200）。模块 POM 的
@@ -262,10 +262,10 @@ LlmProvider provider = new OpenAIProvider(apiKeyFromStore, apiBase);  // key 只
 ## 🧪 测试
 
 ```bash
-mvn -o test                     # 185 支（复算口径排除本仓 README 自守卫）；JDK 8 编译产物，不起端口
+mvn -o test                     # 187 支（复算口径排除本仓 README 自守卫）；JDK 8 编译产物，不起端口
 ```
 
-- 分布（复算口径排除本仓 README 自守卫 `ReadmeClaimsTest.java`）：`llm` 52 / `tool` 28 / `agent` 19 / `tts` 18 / `app` 15 / `asr` 12 / `mcp` 21 / `types` 8 / `skill` 4 / `realtime` 4 / `credential` 2 / `state` 2，合计 185 支。
+- 分布（复算口径排除本仓 README 自守卫 `ReadmeClaimsTest.java`）：`llm` 52 / `tool` 28 / `agent` 19 / `tts` 18 / `app` 17 / `asr` 12 / `mcp` 21 / `types` 8 / `skill` 4 / `realtime` 4 / `credential` 2 / `state` 2，合计 187 支。
 - **唯一碰操作系统的是 `mcp` 模块那 9 支**（`StdioMcpTransportTest` 3 支 + `StdioMcpTransportTimeoutTest` 6 支）：
   它们拿 `/bin/cat` 当"回声 MCP server"起子进程（`new StdioMcpTransport(Arrays.asList("/bin/cat"))`）。
   ⇒ 这 9 支在无 POSIX shell 的环境下会红，不是网络红；`llm` 的 7 个 provider 完全不进测试，因此本仓测试**不会发出任何外网请求**。

@@ -129,23 +129,23 @@
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-core</artifactId>
-                <version>1.2.4</version>
+                <version>1.2.19</version>
             </dependency>
             <!-- SSE 解析用 z-util-http-core 的 SseParser -->
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-http-core</artifactId>
-                <version>1.2.4</version>
+                <version>1.2.19</version>
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-parser-json</artifactId>
-                <version>1.2.4</version>
+                <version>1.2.19</version>
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-dsl-kernel</artifactId>
-                <version>1.2.4</version>
+                <version>1.2.19</version>
             </dependency>
             <!-- 自钉本仓 27 个 reactor 坐标 = ${project.version}. 这一格不是装饰:
                  z-boot-fleet 里 z-agent-kernel-* 槽位钉的是 repo1 上的 **0.1.1**(0.2.0/0.2.1 实测 404),
