@@ -415,12 +415,140 @@ public class OpenAIProvider implements LlmProvider {
                 if (m.getContent() != null && !m.getContent().isEmpty()) {
                     om.put("content", m.getContent());
                 }
+            } else if (hasMultimodalContent(m)) {
+                om.put("content", toOpenAIContentParts(m));
             } else {
                 om.put("content", m.getContent() == null ? "" : m.getContent());
             }
             out.add(om);
         }
         return out;
+    }
+
+    /**
+     * 是否携带多模态内容（Msg metadata 约定：{@code urls} 图片地址列表 /
+     * {@code image_url} 单个图片地址 / {@code parts} 内容分片列表）。
+     */
+    static boolean hasMultimodalContent(Msg m) {
+        if (m == null) {
+            return false;
+        }
+        Map<String, Object> md = m.getMetadata();
+        if (md == null || md.isEmpty()) {
+            return false;
+        }
+        Object urls = md.get("urls");
+        if (urls instanceof Iterable && ((Iterable<?>) urls).iterator().hasNext()) {
+            return true;
+        }
+        Object imageUrl = md.get("image_url");
+        if (imageUrl instanceof CharSequence && ((CharSequence) imageUrl).length() > 0) {
+            return true;
+        }
+        Object parts = md.get("parts");
+        return parts instanceof Iterable && ((Iterable<?>) parts).iterator().hasNext();
+    }
+
+    /**
+     * Msg 多模态内容 → OpenAI content 分片数组（text / image_url）。
+     * 文本保持为 text 分片，图片地址转 image_url 分片；纯图片时省略空文本分片。
+     */
+    static List<Map<String, Object>> toOpenAIContentParts(Msg m) {
+        List<Map<String, Object>> parts = new ArrayList<>();
+        Map<String, Object> md = m.getMetadata();
+        Object rawParts = md == null ? null : md.get("parts");
+        if (rawParts instanceof Iterable) {
+            for (Object raw : (Iterable<?>) rawParts) {
+                Map<String, Object> part = normalizeContentPart(raw);
+                if (part != null) {
+                    parts.add(part);
+                }
+            }
+            if (!parts.isEmpty()) {
+                return parts;
+            }
+        }
+        String text = m.getContent() == null ? "" : m.getContent();
+        if (!text.isEmpty()) {
+            parts.add(textPart(text));
+        }
+        if (md != null) {
+            Object urls = md.get("urls");
+            if (urls instanceof Iterable) {
+                for (Object url : (Iterable<?>) urls) {
+                    if (url instanceof CharSequence && ((CharSequence) url).length() > 0) {
+                        parts.add(imagePart(url.toString()));
+                    }
+                }
+            } else if (urls instanceof CharSequence && ((CharSequence) urls).length() > 0) {
+                parts.add(imagePart(urls.toString()));
+            }
+            Object imageUrl = md.get("image_url");
+            if (imageUrl instanceof CharSequence && ((CharSequence) imageUrl).length() > 0) {
+                parts.add(imagePart(imageUrl.toString()));
+            }
+        }
+        return parts;
+    }
+
+    private static Map<String, Object> normalizeContentPart(Object raw) {
+        if (raw instanceof CharSequence) {
+            String text = raw.toString();
+            return text.isEmpty() ? null : textPart(text);
+        }
+        if (!(raw instanceof Map)) {
+            return null;
+        }
+        Map<?, ?> map = (Map<?, ?>) raw;
+        Object typeObj = map.get("type");
+        String type = typeObj instanceof CharSequence
+                ? typeObj.toString().trim().toLowerCase(java.util.Locale.ROOT) : "";
+        if ("image_url".equals(type) || "image".equals(type) || "input_image".equals(type)) {
+            Object imageUrl = map.get("image_url");
+            if (imageUrl == null) {
+                imageUrl = map.get("url");
+            }
+            if (imageUrl instanceof Map) {
+                Object nested = ((Map<?, ?>) imageUrl).get("url");
+                if (nested instanceof CharSequence && ((CharSequence) nested).length() > 0) {
+                    return imagePart(nested.toString());
+                }
+            } else if (imageUrl instanceof CharSequence && ((CharSequence) imageUrl).length() > 0) {
+                return imagePart(imageUrl.toString());
+            }
+            return null;
+        }
+        if ("text".equals(type) || "input_text".equals(type) || "output_text".equals(type)) {
+            Object text = map.get("text");
+            if (text instanceof CharSequence) {
+                return textPart(text.toString());
+            }
+            return null;
+        }
+        if (map.get("image_url") != null) {
+            return normalizeContentPart(map.get("image_url"));
+        }
+        Object text = map.get("text");
+        if (text instanceof CharSequence) {
+            return textPart(text.toString());
+        }
+        return null;
+    }
+
+    private static Map<String, Object> textPart(String text) {
+        Map<String, Object> part = new LinkedHashMap<>();
+        part.put("type", "text");
+        part.put("text", text);
+        return part;
+    }
+
+    private static Map<String, Object> imagePart(String url) {
+        Map<String, Object> imageUrl = new LinkedHashMap<>();
+        imageUrl.put("url", url);
+        Map<String, Object> part = new LinkedHashMap<>();
+        part.put("type", "image_url");
+        part.put("image_url", imageUrl);
+        return part;
     }
 
     protected String toOpenAIRole(MessageRole role) {
