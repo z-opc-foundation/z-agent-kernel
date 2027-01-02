@@ -47,8 +47,8 @@
     </scm>
 
     <dependencies>
-        <!-- z-util-parser-json：HTTP 传输/客户端的 JSON-RPC 信封解析与序列化
-             （版本由根 dependencyManagement 统一钉 1.2.4，本模块不写版本） -->
+        <!-- z-util-parser-json / z-util-core：HTTP 传输与客户端的 JSON-RPC 信封解析与序列化
+             （版本由父链 dependencyManagement 统一管理，本模块不写版本） -->
         <dependency>
             <groupId>io.github.yuku123</groupId>
             <artifactId>z-util-parser-json</artifactId>

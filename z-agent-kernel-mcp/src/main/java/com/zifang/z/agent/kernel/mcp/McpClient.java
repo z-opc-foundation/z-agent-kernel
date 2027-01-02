@@ -6,7 +6,8 @@ import java.util.Map;
 /**
  * MCP Client SPI — Model Context Protocol 客户端.
  *
- * <p>实现方: z-mcp (MCP 注册中心 + 桥接).
+ * <p>本模块提供 {@link HttpMcpClient} 等实现；协议面对齐 z-mcp 的 /mcp，
+ * 但 z-mcp 不实现本 SPI.
  *
  * <p>职责: 跟上游 MCP server (stdio / WebSocket / SSE) 建立连接, 列出可用工具, 转发工具调用.
  */

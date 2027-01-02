@@ -151,9 +151,10 @@ MemoryStore|SessionStore|McpClient|CredentialStore|Skill|Tool` 的类分布为
    7 个 provider 实现本身仍一支没测。
    复算（口径排除本仓 README 自守卫 `ReadmeClaimsTest.java`，否则 `tool` 会被自己数进去）：
    `for m in z-agent-kernel-*; do printf "%-14s %s\n" "${m#z-agent-kernel-}" "$(rg --no-ignore -c '@Test' -g '!ReadmeClaimsTest.java' "$m" 2>/dev/null | awk -F: '{s+=$2} END {print s+0}')"; done`
-3. **10 个模块在 foundation 内除版本表外没有任何消费者 pom 引用**：
-   `app` / `classifier` / `console` / `embedding` / `exception` / `permission` / `pipeline` /
-   `rag` / `state` / `tui`。（语音三件 `asr` / `realtime` / `tts` 自 0.2.4 起由仓外 `z-voice-demo` 消费。）
+3. **9 个模块在 foundation 内除版本表外没有任何消费者 pom 引用**：
+   `app` / `classifier` / `console` / `exception` / `permission` / `pipeline` /
+   `rag` / `state` / `tui`。（语音三件 `asr` / `realtime` / `tts` 自 0.2.4 起由仓外 `z-voice-demo` 消费；
+   `embedding` 由 `z-agent` 根 POM DM 钉版，但只作为 z-code-core / z-memory 的传递依赖，`z-agent` 源码无直接 import。）
    复算（foundation 根跑，必须同时排掉本仓与 `z-boot/z-boot-parent` 的版本表，否则 27 个全被算成"被引用"）：
    `rg --no-ignore -l --glob 'pom.xml' '<artifactId>z-agent-kernel-<mod></artifactId>' . | grep -v '^\./z-agent-kernel/' | grep -v '^\./z-boot/z-boot-parent/'`
 
@@ -165,7 +166,8 @@ MemoryStore|SessionStore|McpClient|CredentialStore|Skill|Tool` 的类分布为
 | `types` / `message` | z-agent · z-agent-proxy · z-bot · z-llm-gateway · z-skill |
 | `llm` | z-agent · z-bot · z-llm-gateway · z-voice-demo |
 | `agent` | z-agent · z-agent-proxy · z-bot |
-| `memory` / `event` / `middleware` | z-agent · z-bot |
+| `memory` / `event` / `middleware` | 仅 z-bot |
+| `embedding` | z-agent（仅根 POM DM 钉版；由 z-code-core / z-memory 传递，无直接 import） |
 | `credential` / `formatter` / `mcp` / `workspace` | 仅 z-bot |
 | `engine` | z-agent · z-team |
 | `skill` | 仅 z-skill |
@@ -250,7 +252,7 @@ LlmProvider provider = new OpenAIProvider(apiKeyFromStore, apiBase);  // key 只
 | `Pipeline` / `PipelineStep` | pipeline | `execute(PipelineContext)` → `PipelineResult`(含 `StepTrace`)；`PipelineStep.execute` → `StepResult(Status, output, nextStepName)` | 上层编排 |
 | `Workspace` | workspace | `getScope` / `read` / `write` / `append` / `exists` / `list` / `delete` / `exec(cmd, args, timeoutMs)` → `ExecResult` | sandbox 侧 |
 | `RagPipeline` / `Embedding` | rag / embedding | `retrieve(query, topK)` → `List<Document>` / `buildContext(docs)`；`embed`/`embedBatch`/`dim`/`model` | z-kb / z-vector |
-| `McpClient` / `McpTransport` | mcp | `connect` / `listTools` / `call` / `disconnect` / `isConnected`；传输层 `open` / `request(json)` / `close` / `isOpen` | z-mcp；本仓给 stdio 版 |
+| `McpClient` / `McpTransport` | mcp | `connect` / `listTools` / `call` / `disconnect` / `isConnected`；传输层 `open` / `request(json)` / `close` / `isOpen` | 本仓给 `HttpMcpClient` / `HttpMcpTransport` / `StdioMcpTransport`（协议面对齐 z-mcp `/mcp`，但 z-mcp 不实现本 SPI）；消费者 z-team / z-llm-bot |
 | `CredentialStore` | credential | `get(key)` / `list()` / `isEncrypted()` | z-mist |
 | `PermissionCheck` | permission | `isAllowed(subject, action, target)` / `permissionsOf(subject)` + `PermissionDeniedException` | z-ctc |
 | `Skill` / `SkillLoader` | skill | `name` / `description` / `tools()` → `Map<String, ? extends Tool>` / `version` / `trigger`；`load` SKILL.md | z-skill |
