@@ -144,7 +144,7 @@
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-dsl-kernel</artifactId>
+                <artifactId>z-util-dsl</artifactId>
                 <version>1.2.19</version>
             </dependency>
             <!-- 自钉本仓 27 个 reactor 坐标 = ${project.version}. 这一格不是装饰:
