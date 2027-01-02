@@ -5,12 +5,13 @@
     <modelVersion>4.0.0</modelVersion>
 
     <!--
-        z-agent-kernel: agent 框架基座, 25 个子模块 1:1 对齐 agentScope Python 内部结构.
+        z-agent-kernel: agent 框架基座, 27 个子模块 1:1 对齐 agentScope Python 内部结构 + 运行时引擎.
         - 11 个核心 SDK 包 (装 SPI + 默认实现): llm / message / tool / memory / agent / event / middleware / state / pipeline / workspace / formatter
         - 8 个扩展 SPI 包 (只装接口, 0 实现): embedding / rag / tts / realtime / skill / mcp / credential / permission
         - 3 个框架包 (类型/异常/分类器): types / exception / classifier
         - 2 个 UI SPI 包 (前端接口): console / tui
         - 1 个应用框架: app
+        - 1 个运行时引擎: engine (原 z-agent-engine 整体迁入)
         上层仓 z-llm / z-mcp / z-skill / z-bot / z-agent-proxy / z-agent 各取所需子模块 declare.
         发版模式: reversion (CI-friendly versions) + flatten-maven-plugin, 跟 z-boot 同源.
 
@@ -33,7 +34,7 @@
     <packaging>pom</packaging>
 
     <name>z-agent-kernel :: root</name>
-    <description>Agent 框架基座 25 子模块 (1:1 对齐 agentScope), 上层 z-llm/z-mcp/z-skill/z-bot/z-agent-proxy 共享 / Agent Framework Base</description>
+    <description>Agent 框架基座 27 子模块 (1:1 对齐 agentScope + 运行时引擎), 上层 z-llm/z-mcp/z-skill/z-bot/z-agent-proxy 共享 / Agent Framework Base</description>
     <url>https://github.com/z-opc-foundation/z-agent-kernel</url>
 
     <licenses>
@@ -99,6 +100,9 @@
 
         <!-- 应用框架 (1 个) -->
         <module>z-agent-kernel-app</module>
+
+        <!-- 运行时引擎 (1 个, 原 z-agent-engine 整体迁入) -->
+        <module>z-agent-kernel-engine</module>
     </modules>
 
     <properties>
@@ -147,9 +151,9 @@
                 <artifactId>z-util-dsl</artifactId>
                 <version>1.2.19</version>
             </dependency>
-            <!-- 自钉本仓 27 个 reactor 坐标 = ${project.version}. 这一格不是装饰:
+            <!-- 自钉本仓 28 个 reactor 坐标 = ${project.version}. 这一格不是装饰:
                  z-boot-fleet 里 z-agent-kernel-* 槽位钉的是 repo1 上的 **0.1.1**(0.2.0/0.2.1 实测 404),
-                 而继承来的 DM 会改写**传递依赖**的版本 ⇒ 不写这 27 条, 模块之间拿到的兄弟件就是 0.1.1.
+                 而继承来的 DM 会改写**传递依赖**的版本 ⇒ 不写这 28 条, 模块之间拿到的兄弟件就是 0.1.1.
                  子模块的 <dependency> 因此一律不写版本(以前写 ${revision} 的 9 处已删). -->
             <dependency>
                 <groupId>io.github.yuku123</groupId>
@@ -285,6 +289,11 @@
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-agent-kernel-app</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.yuku123</groupId>
+                <artifactId>z-agent-kernel-engine</artifactId>
                 <version>${project.version}</version>
             </dependency>
 

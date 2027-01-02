@@ -1,6 +1,6 @@
 # z-agent-kernel
 
-> Agent 框架基座 —— 26 个 jar 模块的 SPI + 轻量默认实现：纯 POJO、不带 Spring、不建库表、不起服务。
+> Agent 框架基座 —— 27 个 jar 模块的 SPI + 轻量默认实现：纯 POJO、不带 Spring、不建库表、不起服务。
 
 它解决的是"上层各写一套 agent 抽象"的问题。`z-llm-gateway` / `z-mcp` / `z-skill` / `z-bot` / `z-agent` /
 `z-agent-proxy` / `z-opc` 需要的不是同一个 agent 运行时，而是同一套**消息、工具、记忆、provider、
@@ -17,15 +17,15 @@ provider、stdio MCP 传输）一次性收口，上层只声明自己用到的�
 
 | 字段 | 值 |
 |------|-----|
-| **仓库** | `z-agent-kernel`（`packaging=pom` 聚合根 + 26 个 `jar` 子模块） |
+| **仓库** | `z-agent-kernel`（`packaging=pom` 聚合根 + 27 个 `jar` 子模块） |
 | **Maven 坐标** | `io.github.yuku123:z-agent-kernel:${revision}` |
 | **当前版本** | `0.2.6`（根 POM `<revision>`，CI-friendly + flatten-maven-plugin 1.7.3，`flattenMode=oss`） |
 | **父项目** | `io.github.yuku123:z-boot-parent:1.2.6`（`<relativePath/>` 留空，parent 在 repo1 不在磁盘；2026-10-30 Java17/SB3 火车，实测 200） |
 | **父链下发** | `z-boot-parent:1.2.6` 的自身 parent 是 `z-boot:1.0.19`；**1.2.0 已不再 import `z-boot-fleet` / `z-boot-dependencies`**（那两个仓已退役），版本表直接由 parent 自身属性下发：`<z-agent-kernel.version>=0.2.1`、`<java.version>=17`、`<maven.compiler.source/target>=17`、`<spring-boot.version>=3.3.13`、`<jackson.version>=2.18.6`、`<okhttp.version>=4.12.0` |
-| **Maven Central** | **`0.2.3` 已发布**：2026-10-20 逐个实测 26 个坐标（聚合根 + 25 模块）的 `maven-metadata.xml`，**每一个**都列出 `0.1.0` / `0.1.1` / `0.2.1` / `0.2.2` / `0.2.3`；**`0.2.0` 从未发布**（全坐标实测 404）。**`0.2.6` 为本地领先版（新增 `asr` 坐标，共 27 个；含 OpenAI provider 多模态 content 分片序列化），尚未发布** |
+| **Maven Central** | **`0.2.3` 已发布**：2026-10-20 逐个实测 26 个坐标（聚合根 + 25 模块）的 `maven-metadata.xml`，**每一个**都列出 `0.1.0` / `0.1.1` / `0.2.1` / `0.2.2` / `0.2.3`；**`0.2.0` 从未发布**（全坐标实测 404）。**`0.2.6` 为本地领先版（新增 `asr` 与 `engine` 坐标，共 28 个；含 OpenAI provider 多模态 content 分片序列化及 `z-agent-engine` 整体迁入），尚未发布** |
 | **默认端口** | 无（库仓，不启动进程） |
 | **运行口径** | Java 17（`java.version=17`、`maven.compiler.source/target=17` 由父链下发）· Spring Boot **未使用**（`org.springframework` 命中 **0 个文件**） |
-| **最近更新** | 2026-10-23（补齐语音链路契约：新增 `asr` 模块、`Realtime` 加 `endTurn()`/`partial`/`audioFormat`、`Tts` 加 `synthesizeStream`/`openStream`、`types` 加 `AudioFormat`） |
+| **最近更新** | 2027-01-02（`z-agent-engine` 全部源码与测试迁入 `z-agent-kernel-engine`，统一包名 `com.zifang.z.agent.kernel.engine.*`；本仓共 27 个子模块） |
 
 ---
 
@@ -52,6 +52,7 @@ provider、stdio MCP 传输）一次性收口，上层只声明自己用到的�
 | 多厂商故障切换组合（0.2.4 新增） | `llm`：`FailoverLlmProvider` / `asr`：`FailoverAsr` / `tts`：`FailoverTts` | 链式 provider：**未产出内容才切**（LLM 未吐字 / TTS 未吐音频），已产出则直接报错（避免两家的半句话拼在一起）；连续失败 2 次熔断 30 秒、成功一次即清零；`entry(name, provider, model)` 可按家覆盖 model id |
 | 零模型规则应答（0.2.4 新增） | `llm`：`RuleBasedLlmProvider` | **不调任何大模型**：关键词命中即给预设话术，都不命中给 fallback；流式按**中文句读**切块逐块吐（半角+全角标点都切），让语音回路在"没有模型"时也能被完整验证 |
 | 音频字节工具（0.2.4 新增） | `types`：`AudioBytes` / `AudioFormat` | 裸 PCM16 → 16bit WAV 容器（头字段逐个对齐）、音频 → `data:{MIME};base64,` data URL（小米 MiMo 要的形状）、纯 base64、UTF-8 文本 |
+| 运行时引擎（engine，2027-01-02 迁入） | `engine`：`ReactAgent` / `LlmReactEngine` / `AgentUnit` / `CompactionExtension` / `SkillsExtension` / `AgentTracer` / `OpenAiCompletionsStreamProvider` / `ZAgentLlmService` | ReAct 多轮工具环、上下文压缩与会话归档、技能目录扩展、in-memory 可观测 trace/span（`AgentTracer` / `AgentMetrics`）、OpenAI 兼容 SSE 流式 provider 与 `ZAgentLlmService` 网关接口；原 `z-agent-engine` 全量迁入，包名统一为 `com.zifang.z.agent.kernel.engine.*` |
 
 ### 关于凭据（只写名字，不写值）
 
@@ -66,12 +67,12 @@ provider、stdio MCP 传输）一次性收口，上层只声明自己用到的�
 
 ## 🏗️ 项目结构
 
-`<modules>` 共 **26** 条，与磁盘目录**逐字一致**（复算：
+`<modules>` 共 **27** 条，与磁盘目录**逐字一致**（复算：
 `diff <(rg -o '<module>[^<]+</module>' pom.xml | sed 's/.*<module>//;s/<.*//' | sort) <(ls -d z-agent-kernel-* | sort)` ⇒ 空）。
 
 ```
 z-agent-kernel/
-├── pom.xml                    # 聚合根：26 个 <module> + 27 条 reactor 自钉 DM + central profile
+├── pom.xml                    # 聚合根：27 个 <module> + 28 条 reactor 自钉 DM + central profile
 ├── z-agent-kernel-types/      # MessageRole（5 值）· TokenUsage · AudioFormat —— 全仓共享基础类型
 ├── z-agent-kernel-exception/  # 仅 package-info，0 类型（各模块异常实际是自己的内嵌类）
 ├── z-agent-kernel-classifier/ # 仅 package-info，0 类型
@@ -101,12 +102,14 @@ z-agent-kernel/
 ├── z-agent-kernel-permission/ # PermissionCheck SPI + PermissionDeniedException（实现方 z-ctc）
 ├── z-agent-kernel-console/    # 仅 package-info，0 类型
 ├── z-agent-kernel-tui/        # 仅 package-info，0 类型
-└── z-agent-kernel-app/        # LlmAgent（implements Agent，0.2.3 新增）+ package-info
+├── z-agent-kernel-app/        # LlmAgent（implements Agent，0.2.3 新增）+ package-info
+└── z-agent-kernel-engine/     # 运行时引擎（原 z-agent-engine 迁入）：ReactAgent / LlmReactEngine / AgentUnit /
+                               #   Compaction / Skills / AgentTracer / gateway / SSE streaming provider
 ```
 
-规模实测：main `117` 个 `.java`（= 26 `package-info` + 30 `interface` + 59 `class` + 2 `enum`）共
-**9876** 行；test 侧 **2026-10-23 快照**：`20` 个 `.java` 共 **4497** 行（不含本仓 README 自守卫）。**没有任何模块设 `maven.deploy.skip`**（实测 grep 0 命中），
-所以 27 个坐标全部可发布 —— 这点与 z-ctc 的"演示应用永不上传"模型不同。
+规模实测：main `183` 个 `.java`（= 26 `package-info` + 40 `interface` + 114 `class` + 3 `enum`）共
+**13902** 行；test 侧 **2027-01-02 快照**：`32` 个 `.java` 共 **6685** 行（不含本仓 README 自守卫）。**没有任何模块设 `maven.deploy.skip`**（实测 grep 0 命中），
+所以 28 个坐标全部可发布 —— 这点与 z-ctc 的"演示应用永不上传"模型不同。
 
 ### 运行时契约：代码真正支持的 vs 只写了接口的
 
@@ -119,6 +122,7 @@ main 代码里的跨模块 `import` 边只有这些（逐文件实测）：
 agent      -> message(6)  tool(1)  types(2)
 app        -> agent(10)  llm(6)  message(6)  tool(4)  types(4)
 asr        -> types(2)
+engine     -> llm(1)  tool(10)
 llm        -> message(12) tool(1)  types(12)
 memory     -> message(3)
 message    -> types(1)
@@ -129,8 +133,8 @@ tts        -> types(1)
 `pipeline` / `rag` / `state` / `workspace` / `formatter` / `mcp` / `credential` 之间**零跨模块引用**：
 它们各自定义契约，不认识彼此。真正的组装证据在仓外——组织内 `implements Agent|Pipeline|LlmProvider|
 MemoryStore|SessionStore|McpClient|CredentialStore|Skill|Tool` 的类分布为
-`z-bot-core` 35 处、`z-agent` 31 处（`z-agent-engine` 26 / `z-agent-core` 4 / `z-agent-center` 1）、
-`z-agent-kernel` 自身 10 处、`z-llm-gateway-core` 2 处、`z-opc` 2 处。
+`z-bot-core` 35 处、`z-team` 多处（原 `z-agent-engine` 迁入 `z-agent-kernel-engine` 后统一走 kernel 坐标）、
+`z-agent` 多处、`z-agent-kernel` 自身多处、`z-llm-gateway-core` 2 处、`z-opc` 2 处。
 
 ### 哪些"面"是有名字没东西的
 
@@ -140,7 +144,7 @@ MemoryStore|SessionStore|McpClient|CredentialStore|Skill|Tool` 的类分布为
    `PermissionCheck.PermissionDeniedException`、`MiddlewareChain.MiddlewareAbortedException`、
    `InterruptFlag.AgentInterruptedException`）。
    （`app` 已不再是空壳：0.2.3 起有 `LlmAgent` 实现 `Agent`。）
-2. **190 支 `@Test` 只落在 12 个模块**：`llm` 55 / `tool` 28 / `agent` 19 / `tts` 18 / `app` 17 /
+2. **210 支 `@Test` 只落在 13 个模块**：`llm` 55 / `tool` 28 / `engine` 20 / `agent` 19 / `tts` 18 / `app` 17 /
    `asr` 12 / `mcp` 21 / `types` 8 / `skill` 4 / `realtime` 4 / `credential` 2 / `state` 2；其余 **14 个模块零测试**（`classifier` / `console` / `embedding` / `event` /
    `exception` / `formatter` / `memory` / `message` / `middleware` / `permission` / `pipeline` /
    `rag` / `tui` / `workspace`）—— `llm` 那 52 支测的是**协议层与组合层**（故障切换 / 零模型规则应答），
@@ -150,7 +154,7 @@ MemoryStore|SessionStore|McpClient|CredentialStore|Skill|Tool` 的类分布为
 3. **10 个模块在 foundation 内除版本表外没有任何消费者 pom 引用**：
    `app` / `classifier` / `console` / `embedding` / `exception` / `permission` / `pipeline` /
    `rag` / `state` / `tui`。（语音三件 `asr` / `realtime` / `tts` 自 0.2.4 起由仓外 `z-voice-demo` 消费。）
-   复算（foundation 根跑，必须同时排掉本仓与 `z-boot/z-boot-parent` 的版本表，否则 26 个全被算成"被引用"）：
+   复算（foundation 根跑，必须同时排掉本仓与 `z-boot/z-boot-parent` 的版本表，否则 27 个全被算成"被引用"）：
    `rg --no-ignore -l --glob 'pom.xml' '<artifactId>z-agent-kernel-<mod></artifactId>' . | grep -v '^\./z-agent-kernel/' | grep -v '^\./z-boot/z-boot-parent/'`
 
 ### 谁在用哪一块（实测，排除本仓与 `z-boot-parent` 的版本表）
@@ -163,10 +167,11 @@ MemoryStore|SessionStore|McpClient|CredentialStore|Skill|Tool` 的类分布为
 | `agent` | z-agent · z-agent-proxy · z-bot |
 | `memory` / `event` / `middleware` | z-agent · z-bot |
 | `credential` / `formatter` / `mcp` / `workspace` | 仅 z-bot |
+| `engine` | z-agent · z-team |
 | `skill` | 仅 z-skill |
 | `asr` / `realtime` / `tts` | 仅 z-voice-demo |
 
-消费侧版本仍落后：`z-bot` 钉 `0.2.1`、`z-agent` 与 `z-opc` 钉 `0.2.3`，而 `z-skill` / `z-llm-gateway` 还钉 `0.1.0`；
+消费侧版本：`z-agent` 与 `z-team` 已切到 `0.2.6`（含 `z-agent-kernel-engine`，需本地 `mvn install` 新坐标）；`z-bot` 钉 `0.2.1`、`z-opc` 钉 `0.2.5`，`z-skill` / `z-llm-gateway` 还钉 `0.1.0`；
 `z-voice-demo` 钉 `0.2.4`（本地领先版，Central 上尚未发布，demo 需 `mvn install` 后才能引到 `asr` 坐标）。
 
 ---
@@ -177,11 +182,11 @@ MemoryStore|SessionStore|McpClient|CredentialStore|Skill|Tool` 的类分布为
 |------|---------------------------|
 | 语言 / 运行时 | Java 17（2026-10-30 火车；口径由 `z-boot-parent:1.2.6` 下发，本仓不重复声明） |
 | 构建 | Maven · CI-friendly `${revision}` + `flatten-maven-plugin:1.7.3`（`updatePomFile=true`, `oss`） |
-| HTTP / 流式 | `com.squareup.okhttp3:okhttp` + `okhttp-sse` 4.12.0 —— **仅 `llm` 模块使用** |
-| JSON | 走 `z-util-parser-json`（仅 `llm` 模块声明）—— **全仓零 Jackson 坐标**：没有任何 pom 声明该坐标，源码零 `com.fasterxml` import；只有根 pom 与 `llm/pom.xml` 的注释里提过版本号 |
+| HTTP / 流式 | `com.squareup.okhttp3:okhttp` + `okhttp-sse` 4.12.0 —— **`llm` / `engine` 模块使用** |
+| JSON | 走 `z-util-parser-json`（`llm` / `engine` 模块声明）—— **全仓零 Jackson 坐标**：没有任何 pom 声明该坐标，源码零 `com.fasterxml` import；只有根 pom 与 `llm/pom.xml` 的注释里提过版本号 |
 | Kotlin 兜底 | 根 DM 把 `kotlin-stdlib{,-common,-jdk7,-jdk8}` 钉 `1.9.21`，拒绝父链 `spring-boot-dependencies:2.7.18` 带来的 1.6.21 静默降级 |
 | 测试 | JUnit 4（`org.junit.Test`）为主、JUnit 5（`org.junit.jupiter.api.Test`）并存 —— 根 POM 全局 test 依赖带 `junit-jupiter` + `junit-vintage-engine`，全模块可用；`TemporaryFolder` 规则 **1** 处（`skill/MarkdownSkillLoaderTest`） |
-| 未使用 | Spring / Spring Boot、MyBatis、JDBC、日志框架 —— `java.sql|jdbc|DataSource|sqlite` 命中 **0 文件** |
+| 未使用 | Spring / Spring Boot、MyBatis、JDBC —— `java.sql|jdbc|DataSource|sqlite` 命中 **0 文件**；日志仅 `engine` 声明 `log4j-api`（无日志实现绑定） |
 
 ---
 
@@ -190,12 +195,12 @@ MemoryStore|SessionStore|McpClient|CredentialStore|Skill|Tool` 的类分布为
 ### 编译与测试
 
 ```bash
-mvn clean install -DskipTests   # 全 reactor：聚合根 + 26 模块
-mvn test                        # 190 支测试（复算口径排除本仓 README 自守卫），纯 JVM
+mvn clean install -DskipTests   # 全 reactor：聚合根 + 27 模块
+mvn test                        # 210 支测试（复算口径排除本仓 README 自守卫），纯 JVM
 ```
 
 解析顺序要求能拿到 `io.github.yuku123:z-boot-parent:1.2.6`（实测 repo1 200）。模块 POM 的
-`<dependency>` 一律不写字面版本：兄弟模块由根 DM 的 27 条 `${project.version}` 自钉，第三方由父链下发。
+`<dependency>` 一律不写字面版本：兄弟模块由根 DM 的 28 条 `${project.version}` 自钉，第三方由父链下发。
 
 ### 作为依赖消费
 
@@ -262,10 +267,10 @@ LlmProvider provider = new OpenAIProvider(apiKeyFromStore, apiBase);  // key 只
 ## 🧪 测试
 
 ```bash
-mvn -o test                     # 190 支（复算口径排除本仓 README 自守卫）；JDK 8 编译产物，不起端口
+mvn -o test                     # 210 支（复算口径排除本仓 README 自守卫）；Java 17 编译产物，不起端口
 ```
 
-- 分布（复算口径排除本仓 README 自守卫 `ReadmeClaimsTest.java`）：`llm` 55 / `tool` 28 / `agent` 19 / `tts` 18 / `app` 17 / `asr` 12 / `mcp` 21 / `types` 8 / `skill` 4 / `realtime` 4 / `credential` 2 / `state` 2，合计 190 支。
+- 分布（复算口径排除本仓 README 自守卫 `ReadmeClaimsTest.java`）：`llm` 55 / `tool` 28 / `engine` 20 / `agent` 19 / `tts` 18 / `app` 17 / `asr` 12 / `mcp` 21 / `types` 8 / `skill` 4 / `realtime` 4 / `credential` 2 / `state` 2，合计 210 支。
 - **唯一碰操作系统的是 `mcp` 模块那 9 支**（`StdioMcpTransportTest` 3 支 + `StdioMcpTransportTimeoutTest` 6 支）：
   它们拿 `/bin/cat` 当"回声 MCP server"起子进程（`new StdioMcpTransport(Arrays.asList("/bin/cat"))`）。
   ⇒ 这 9 支在无 POSIX shell 的环境下会红，不是网络红；`llm` 的 7 个 provider 完全不进测试，因此本仓测试**不会发出任何外网请求**。
